@@ -4,12 +4,14 @@ description: 做视频时使用，画面和做法由你自己定，做完用它�
 license: MIT
 compatibility: 需 Node.js 22+、ffmpeg、ffprobe 与 Chrome。认屏上的字和给视频抠图另需 macOS 14 与 swiftc，没有时前者跳过。照片三个系统都能自动抠，精细抠图第一次要联网下载约 250 MB 的模型。
 metadata:
-  version: "9.9.0"
+  version: "9.10.0"
 ---
 
 # Oil Video
 
-**怎么做由你定，先把整片做出来。** 只给题目时，默认用画面、文字和音效，用户要求配音才配。用网页做动画时，先看半尺寸、原帧率的粗片，改好再出全尺寸。
+**怎么做由你定，先把整片做出来。** 只给题目、要做普法、政策、知识或产品说明短片时，默认带中文口播、画面、字幕和轻音效/配乐；用户明确说不要配音、纯画面或给原声才静音。口播片走[口播快路](references/voiceover.md)：先写脚本、合成 `voice.wav`、一次写完页面，再用 `deliver --vo` 直接出片；最多 `look` 2–3 段，别边写边渲染。用网页做动画时，先看半尺寸、原帧率的粗片，改好再出全尺寸。
+
+**版面先给字幕留位：成片底部 1/4（75%–100% 高度）只放背景、环境装饰或可被遮住的氛围元素，关键文字、图表、印章、卡片、按钮和结论一律放在 75% 线以上。** 统一字幕胶囊会落在底部中间；任何你希望观众读到的内容落进这一带，都会被字幕挡、被裁切或显得挤。竖屏同样按底部 25% 留空来排。
 
 **动手前先想每一屏：观众第一眼会等哪件事发生，哪一下给出答案？** 那件会变的东西就是主角。第一帧动作就已经做到一半，第一秒内画面有一次大变化。要紧的那一下凑近看，变完退远看，大小、远近、快慢拉得开，其余时候才安静。结尾停在变完的那一刻，看清就收。题目里有真东西就用真的，搜一次照片，按编号拿一张，抠图和署名它都做好：
 
@@ -40,4 +42,4 @@ node kit/oil.mjs look 改前.mp4 改后.mp4      # 改完对比，看毛病还�
 
 **用户点了某种风格，或想挑一种**：用 `node kit/oil.mjs style list` 查看，再读那一套的 `SKILL.md`。用户没提风格，就不要替用户选。
 
-想要时再看：[修动效](references/debugging.md)、[排节奏](references/craft-and-flow.md)、[网页动画引擎](references/api-cheatsheet.md)、[查网页出片慢在哪](references/render-performance.md)、[内置配乐与音效](references/troubleshooting.md)。
+想要时再看：[口播快路](references/voiceover.md)、[修动效](references/debugging.md)、[排节奏](references/craft-and-flow.md)、[网页动画引擎](references/api-cheatsheet.md)、[查网页出片慢在哪](references/render-performance.md)、[内置配乐与音效](references/troubleshooting.md)。

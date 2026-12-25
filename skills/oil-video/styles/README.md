@@ -1,4 +1,4 @@
-# Oil Video 风格拓展包总览（3 套）
+# Oil Video 风格拓展包总览（4 套）
 
 配合底座 [Oil Video](../SKILL.md) 使用。可打开[离线预览](catalog.html)看图选风格，或点击下表的 ID 阅读视觉意图。用户没点名就不套风格。候选包使用前请按题材和画幅试拍。
 
@@ -7,6 +7,7 @@
 | [`freeform-canvas`](freeform-canvas/VIDEO_STYLE.md) | 无边白板 | 一块画布，边讲边往上添 | 已验证 |
 | [`ios-mobile`](ios-mobile/VIDEO_STYLE.md) | iOS 风格 | 手指走到哪，答案露到哪 | 候选 |
 | [`macos-desktop`](macos-desktop/VIDEO_STYLE.md) | macOS 风格 | 坐在自己电脑前，看一件事被办成 | 已验证 |
+| [`legal-brief`](legal-brief/VIDEO_STYLE.md) | 法典批注 | 把法条、文书或政策原文摆在案头纸页上，红笔划重点、侧边批注说人话、最后落印 | 候选 |
 
 ## 使用
 

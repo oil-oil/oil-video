@@ -1,0 +1,213 @@
+{
+  "schemaVersion": 1,
+  "kind": "style-spec",
+  "id": "legal-brief",
+  "name": "legal-brief",
+  "title": "法典批注",
+  "version": "1.0.0",
+  "status": "single-video-candidate",
+  "category": "legal-policy",
+  "gallery": {
+    "group": "知识与文书",
+    "name": "法典批注",
+    "nameEn": "Legal Margin Notes",
+    "phrase": "案头一份原文，红笔划出要紧处，批注落在页边",
+    "aliases": [
+      "法典批注",
+      "案头批注",
+      "法律批注",
+      "普法风格",
+      "法律文书",
+      "政策解读",
+      "Legal Margin Notes",
+      "legal-brief"
+    ]
+  },
+  "tags": [
+    "法律普法",
+    "法律文书",
+    "政策解读",
+    "纸面批注",
+    "知识讲解"
+  ],
+  "source": {
+    "kind": "authored",
+    "author": "用户自建"
+  },
+  "summary": "在案头读一份真实的法条、文书或政策：原文摆在纸上，红笔划出要紧的一句，批注写在页边，改法与依据当场落下。",
+  "scope": [
+    "authoredGraphics",
+    "editorialCamera",
+    "addedAudio"
+  ],
+  "palette": {
+    "canvas": {
+      "value": "#D9CEBA",
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "paper": {
+      "value": "#FCF8EF",
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "ink": {
+      "value": "#1C2B3A",
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "inkMuted": {
+      "value": "#6A6A63",
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "accent": {
+      "value": "#B23A2E",
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "seal": {
+      "value": "#A93226",
+      "strength": "suggested",
+      "when": "stamp"
+    },
+    "marker": {
+      "value": "#F2C14E",
+      "strength": "confirmed",
+      "when": "highlight"
+    },
+    "line": {
+      "value": "#D8CDB8",
+      "strength": "suggested",
+      "when": "always"
+    }
+  },
+  "typography": {
+    "serif": {
+      "value": "\"Songti SC\", \"STSong\", \"Noto Serif SC\", serif",
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "sans": {
+      "value": "\"PingFang SC\", \"Hiragino Sans GB\", \"Noto Sans SC\", sans-serif",
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "hand": {
+      "value": "\"Kaiti SC\", \"STKaiti\", \"KaiTi\", \"Songti SC\", serif",
+      "strength": "confirmed",
+      "when": "note"
+    },
+    "mono": {
+      "value": "ui-monospace, \"SF Mono\", Menlo, monospace",
+      "strength": "suggested",
+      "when": "metrics"
+    },
+    "titleWeight": {
+      "value": 700,
+      "strength": "confirmed",
+      "when": "always"
+    }
+  },
+  "motion": {
+    "primaryTransition": {
+      "value": "mark",
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "forbiddenTransitions": {
+      "value": [
+        "slidePush",
+        "nakedHardCut",
+        "irisReveal",
+        "crossfade",
+        "whipPan"
+      ],
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "handoffs": {
+      "value": {
+        "ground": "desk",
+        "fit": {
+          "pullback": "direct",
+          "flyby": "avoid",
+          "dial": "avoid",
+          "sling": "avoid",
+          "slice": "adapted",
+          "slam": "adapted",
+          "yank": "avoid",
+          "implode": "avoid"
+        }
+      },
+      "strength": "confirmed",
+      "when": "always"
+    }
+  },
+  "audio": {
+    "defaultMode": {
+      "value": "foley-only",
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "allowNoMusic": {
+      "value": true,
+      "strength": "confirmed",
+      "when": "always"
+    },
+    "foleyPalette": {
+      "value": [
+        "pen-stroke",
+        "brush-sweep",
+        "silk-shift",
+        "card-lift",
+        "card-drop",
+        "ui-pop"
+      ],
+      "strength": "confirmed",
+      "when": "foley"
+    },
+    "groove": {
+      "value": {
+        "preset": "warm-pulse",
+        "bpm": 84,
+        "harmony": "warm-maj9",
+        "db": -14
+      },
+      "strength": "suggested",
+      "when": "always"
+    },
+    "duckDb": {
+      "value": -9,
+      "strength": "suggested",
+      "when": "voiceover"
+    }
+  },
+  "components": [
+    "案头桌面、页眉编号与页脚提示：S.desk",
+    "法条/文书/政策纸页：S.paper",
+    "页边批注（红边纸签、黄色便签）：S.note",
+    "方印：已核对、现行有效、建议修改、风险提示：S.stamp",
+    "文书的红黑改稿：原文划掉 → 建议改法 → 依据/理由：S.redline",
+    "红笔划线与荧光重点：S.mark"
+  ],
+  "antiPatterns": [
+    "不编造法条、案号、政策文号、生效日期或裁判结果；拿不准就不写，画面写清“以官方现行文本为准”",
+    "不用法槌、天平、卡通法官或庭审剧照当主角；真实文书与条文比插画可信",
+    "不把批注写成正式法律意见，不承诺胜诉、收益或“包过”；个案结论标“示意/一般情形”",
+    "不整屏铺红底、撒金光，不做法徽、国徽的变形装饰",
+    "不把旧规与新规混成一条时间线；两版规定分开写清楚生效日期",
+    "不把真实当事人姓名、身份证号、案号或未打码合同直接上屏"
+  ],
+  "unknowns": [
+    "已有一条 22.5 秒三场景总演示 demo.mp4 与 11.55 秒带拟音的招牌样片 signature.mp4，但尚未用两个不同真实题材各自完整走完 deliver 验收，状态仍为候选",
+    "竖屏 9:16 的纸张比例与批注位置尚未在成片里验证，目前按横屏 16:9 设计、按比例缩放"
+  ],
+  "preview": "preview.jpg",
+  "previewSha256": "665d93559c926a3b1d7656bb079226dad3a3fc3c05205e3e306b3591a2acb61f",
+  "ideation": {
+    "intent": "在案头读一份真实的法条、文书或政策：原文摆在纸上，红笔划出要紧的一句，批注写在页边，改法与依据当场落下。观众不是来看法槌和天平，而是看清一段原文到底怎么读、哪里要改。",
+    "audience": "面向普通人做普法、手把手改一份合同或起诉状、给经营者讲清新政策时用。先问：这条原文里哪一句最要紧？哪一句普通人读不懂？哪一句写错了？只留下那一句来划、来批、来改。",
+    "avoid": "避免把画面做成播报式大字标题或影视化庭审；避免用夸张红金和插画撑场；避免只写“违法/合法”的结论而不摆原文与依据；避免一次一屏塞进整部法条。"
+  }
+}
