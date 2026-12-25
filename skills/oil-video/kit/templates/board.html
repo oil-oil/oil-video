@@ -840,11 +840,13 @@ function leaveField(){
   if(editing)editing.blur();
   if(field)choose(null);
 }
+// 放下一样东西，分镜会滑到新位置。这时又开始拖，先让它们到位，量出来的位置和眼前看到的才是一回事
+function settle(){for(const a of world.getAnimations({subtree:true}))if(a.effect?.getComputedTiming().endTime!==Infinity)a.finish()}
 view.addEventListener("pointerdown",e=>{
   if(e.button>1)return;touch.set(e.pointerId,[e.clientX,e.clientY]);if(touch.size===2){end(true);const [a,b]=[...touch.values()];act={kind:"pinch",d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2]};return}
   const grip=e.target.dataset.grip;
   if(grip&&pick?.from){
-    e.preventDefault();rest();hint(null);
+    e.preventDefault();rest();hint(null);settle();
     act={kind:"move",grip,x:e.clientX,y:e.clientY,...geometry(pick.from)};
     return;
   }
@@ -868,7 +870,7 @@ addEventListener("pointermove",e=>{
   if(act.kind==="pinch"){if(touch.size<2)return;const [a,b]=[...touch.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];cam.x+=m[0]-act.m[0];cam.y+=m[1]-act.m[1];zoom(d/act.d,m[0],m[1]);act.d=d;act.m=m;near=-1;return}
   const dx=e.clientX-act.x,dy=e.clientY-act.y;
   if(!act.go){
-    if(Math.hypot(dx,dy)<4)return;clearTimeout(act.wait);act.go=true;
+    if(Math.hypot(dx,dy)<4)return;clearTimeout(act.wait);act.go=true;if(act.kind!=="pan")settle();
     if(act.kind==="move"){
       if(!act.grip){
         if(pick?.from!==act.from||!idsOf().includes(act.id))chooseIn(act.from,[act.id]);

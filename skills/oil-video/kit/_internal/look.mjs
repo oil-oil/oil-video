@@ -240,6 +240,12 @@ async function watch(video,proj,opts,dir,tag=""){
     const {stdout}=await run(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),proj,"--fps","60","--entry",opts.entry,"--width",String(map.width),"--height",String(map.height),"--inspect",JSON.stringify({mode:"ground"})],big),g=JSON.parse(stdout);
     if(g&&Math.abs(g.duration-info.duration)<.2)found.push(...findGround(g));
   }catch(e){notes.push("画布怎么换话题没有查成。"+String(e.stderr||e.message).trim().split("\n").at(-1).slice(0,160))}
+  // The moves a style made are on record. A long wait after the last one is worth a look, even over a drifting ground.
+  if(proj&&map.start===0&&map.slow===1){
+    const made=((json(join(dir,"events.json"))||json(join(proj,"out/events.json")))?.events??[]).filter(e=>e.kind==="style-move"),last=Math.max(...made.map(e=>e.tEnd)),wait=info.duration-last;
+    const calm=[];if(made.length)for(let i=Math.ceil(last*s.fps);i+s.fps<=energy.length;i+=Math.round(s.fps))calm.push(energy.slice(i,i+Math.round(s.fps)).reduce((a,b)=>a+b,0)/s.fps);
+    if(made.length&&wait>4&&wait>info.duration*.3&&calm.length&&Math.max(...calm)<.4)found.push({kind:"still",who:"片尾",what:"最后一个动作 "+last.toFixed(1)+" 秒就做完了，后面 "+wait.toFixed(1)+" 秒没有新东西",fix:"片长能改就缩短，片长定死了就把动作拉开，让最后一处落在片尾前两三秒",start:last,end:info.duration,at:Math.min(info.duration-.1,last+wait/2),sure:false,size:1});
+  }
   const cues=proj&&json(join(proj,"cues.json"));
   // A trial mixes its own effects track. A finished film has the one it was delivered with.
   const trial=existsSync(join(dir,"stem.wav"))&&basename(video)==="now.mp4",place=trial?dir:proj&&join(proj,"out"),stem=proj&&[join(place,trial?"stem.wav":"sfx-stem.wav")].find(existsSync);

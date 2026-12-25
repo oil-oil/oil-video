@@ -56,6 +56,8 @@ function install(width,height,fps){
         }
         if(decoded.get(el)!==src())fail("unstable source");
       }else{
+        // Asked only where things are, a film whose size is known needs no seek.
+        if(window.__OIL_PLACES__&&!el.error&&el.readyState>=1&&el.videoWidth>0)return;
         el.muted=true;el.preload="auto";
         const target=Number(el.dataset.oilTime);
         let sought=false;

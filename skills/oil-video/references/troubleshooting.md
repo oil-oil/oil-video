@@ -40,7 +40,7 @@ window.__oilCanvasCoverage = t => visibleLabelsAt(t).map(item => ({
 - `assets verify <PROJ> [--strict]` / `assets credits <PROJ> [--out CREDITS.md] [--force] [--stdout]`：核验登记素材，生成并覆盖 `<PROJ>/CREDITS.md`。
 - `stock providers` / `search --kind image|video|music|sfx --query TEXT [--limit 8] [--provider auto|pexels|pixabay|commons|nasa|archive|freesound]` / `fetch <PROJ> ...` / `batch <PROJ> ...`：采备合法外部素材，免 Key 可用 Wikimedia、NASA、Archive、Freesound。
 - `cutout <照片> --out <png>`、`cutout <视频> --out <webm>`：自动认出主体抠成透明底，认不准时照片改用 `--grid <jpg>` 印格子、`--points|--oval|--plain` 手动抠，`media-prep fetch-logo <官网> --out <svg>` 取 logo，做法和退路见[素材](media-sourcing.md)。
-- `board <PROJ> [--no-open | --open] [--out board.html]`：素材和分镜摊成一张能改的网页，第一次自动打开。批量运行时设 `OIL_NO_OPEN=1` 就不弹窗。见[脚本画布](board.md)。
+- `board <PROJ> [--no-open | --open] [--out board.html]`：素材和分镜摊成一张能改的网页，第一次自动打开。没有人看的自动测试才设 `OIL_NO_OPEN=1` 不弹窗。见[脚本画布](board.md)。
 - `preview script <PROJ>` 优先读有效的 `timing.json`，否则读 `subtitles.srt`，有音频时带声走字。`preview pace <video.mp4> --compare-out <out.mp4>` 对拍慢、忙窗口。另可用 `preview stills|animatic|trajectory|handoff`。
 - `audio search [--query TEXT] [--surface soft-ui|crisp-mechanical|coarse-physical|ambience] [--material M] [--action A] [--energy soft|medium|sharp] [--exclude <path>] [--limit 5]`：检索内置实录，附建议音量。现代界面用 `soft-ui`。
 - `audio music-search [--mood TEXT] [--bpm-min N] [--bpm-max N] [--energy low|medium|high] [--limit 6]`：可选内置 CC0 乐库检索。按段试听，检查曲目内人声与讲解是否冲突。

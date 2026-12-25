@@ -551,11 +551,14 @@ try {
   if(opts.inspect){
     const request=JSON.parse(opts.inspect);
     // Only positions are read here. A page whose light is slow to draw may skip drawing it.
-    await primary.browser.evaluate("window.__OIL_TRACK__=1");
+    // Modes that hand back a picture need it drawn.
+    if(!["stills","evidence"].includes(request.mode))await primary.browser.evaluate("window.__OIL_TRACK__=1");
+    // 只问东西在哪的几种，不用等视频跳到那一帧
+    if(["track","ground"].includes(request.mode))await primary.browser.evaluate("window.__OIL_PLACES__=1");
     const {inspect}=await import("./inspect.cjs");
     const info=await manifestKit.manifest(root,openBrowsers,{duration,fps:FPS});
     const result=await inspect({request,primary,info,W,H,FPS,root});
-    if(request.mode==="track")result.notes=await primary.browser.evaluate("window.__oilNotes||[]");
+    if(request.mode==="track")result.notes=await primary.browser.evaluate("[...(window.__oilNotes||[]),...(window.__oilAsk||[]).flatMap(f=>f())]");
     if(errors.length) throw Error(errors.join("\n"));
     console.log(JSON.stringify(result));
   } else if (opts.smoke) {

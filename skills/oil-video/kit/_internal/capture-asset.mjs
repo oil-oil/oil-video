@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Oil Video 2.0 — Real Webpage High-DPI Full + 4x Element Capture Tool (ShotCraft Q1)
 // Usage: node kit/oil.mjs capture-asset <url-or-html-path> --out <dir> [--width 1440 --height 900] [--selector ".hero" --selector "#cta"]
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {execFileSync} from "./run.cjs";
 import { local } from "./local-assets.cjs";
 import { setTimeout as wait } from "node:timers/promises";
@@ -15,7 +15,7 @@ const { values: opts, positionals: [initial] } = parseArgs({
   allowPositionals: true,
   options: {
     help: { type: "boolean", short: "h" },
-    steps: { type: "string" }, proj: { type: "string" }, out: { type: "string" },
+    steps: { type: "string" }, proj: { type: "string" }, as: { type: "string" }, out: { type: "string" },
     scale: { type: "string", default: "2" },
     width: { type: "string", default: "1440" },
     height: { type: "string", default: "900" },
@@ -30,6 +30,7 @@ if (opts.help) {
     "Options:\n" +
     "  --steps steps.json Array of goto(url), wait(ms), hide(selectors), click/hover(selector), fill(selector,value), scroll(x,y), shot(name,selector?) actions. Initial target optional with leading goto.\n" +
     "  --proj <PROJ>      Register private product captures, default output PROJ/captured\n" +
+    "  --as <name>        Name of the picture and its asset id (default page-2x, or the site name once that is taken)\n" +
     "  --out <dir>        Output directory (default: ./captured)\n" +
     "  --scale <1|2|3|4>  Page and --steps pixel scale (default 2, --selector stays 4x)\n" +
     "  --width <px>       Viewport width (default: 1440)\n" +
@@ -110,7 +111,7 @@ async function captureSingle(){
   await new Promise((r) => setTimeout(r, Number(opts.wait)));
 
   const fullShot = await browser.call("Page.captureScreenshot", { format: "png", fromSurface: true });
-  const pageId = `page-${scale}x`;
+  const pageId = freeName(`page-${scale}x`);
   const fullImage = pageId + ".png";
   const fullPath = join(outDir, fullImage);
   const png = Buffer.from(fullShot.data, "base64");
@@ -164,7 +165,7 @@ async function captureSingle(){
         fromSurface: true,
         clip: { x: cx0, y: cy0, width: cw, height: ch, scale: 1 },
       });
-      const fileName = `el-${String(i + 1).padStart(2, "0")}-4x.png`;
+      const fileName = (pageId === `page-${scale}x` ? "" : pageId + "-") + `el-${String(i + 1).padStart(2, "0")}-4x.png`;
       await writeFile(join(outDir, fileName), Buffer.from(crop.data, "base64"));
       const clippedRect = { x: cx0, y: cy0, w: cw, h: ch };
       const nx = cx0 / W;
@@ -205,6 +206,16 @@ async function captureSingle(){
     for(const item of bounds.elements)if(item.found)register(join(outDir,item.file),item.file.slice(0,-4),url);
   }
   console.log(JSON.stringify({ ok: true, outDir, fullPath, boundsPath, elementsCaptured: bounds.elements.filter((e) => e.found).length, errors }));
+}
+
+// 第二次抓别的页面，不能盖掉上一张，编号也不能撞。没起名字就用网站名
+function freeName(usual){
+  if(opts.as!==undefined){if(!/^[\p{L}\p{N}_][\p{L}\p{N}_-]{0,60}$/u.test(opts.as))throw Error("--as 写一个简单的名字，例如 github-home");}
+  const list=project&&join(project,"assets.manifest.json"),ids=new Set(list&&existsSync(list)?JSON.parse(readFileSync(list,"utf8")).items.map(i=>i.id):[]),taken=n=>ids.has(n)||project&&existsSync(join(outDir,n+".png"));
+  if(opts.as!==undefined){if(taken(opts.as))throw Error(opts.as+" 已经有了，--as 换个名字");return opts.as}
+  if(!taken(usual))return usual;
+  const u=new URL(url),site=(/^(127\.|localhost)/.test(u.hostname)?"page":u.hostname.replace(/^www\./,"")).replace(/[^\p{L}\p{N}]+/gu,"-")+`-${scale}x`;
+  for(let n=1;;n++){const name=n>1?site+"-"+n:site;if(!taken(name))return name}
 }
 
 function register(file,id,source){
