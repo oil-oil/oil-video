@@ -15,7 +15,7 @@ const run=(cmd,args)=>external.execFileSync(cmd,args,{maxBuffer:64*1024**2,stdio
 const files=dir=>existsSync(dir)?readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name<b.name?-1:1).flatMap(e=>e.name.startsWith(".")?[]:e.isDirectory()?files(join(dir,e.name)):[join(dir,e.name)]):[];
 // 按字宽折行，名字越长字越小，四行还放不下才省略
 const cut=(s,z)=>{const L=[""];let w=0;for(const p of s.match(/[A-Za-z0-9.+\-/%]+|\s+|[（(“「《]*[^][、，。：；！？）)”」》]*/g)??[]){const q=[...p].reduce((a,c)=>a+(c.charCodeAt(0)<256?.58:1)*z,0);if(w+q>262&&w){L.push("");w=0}if(w||p.trim()){L[L.length-1]+=p;w+=q}}return L};
-const drawing=s=>{const z=[27,23,19].find(z=>cut(s,z).length*z*1.34<=156)??19;let L=cut(s,z);if(L.length>6)L=[...L.slice(0,5),L[5]+"…"];return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 180"><rect x="1.5" y="1.5" width="297" height="177" rx="10" fill="#F1F5FA" stroke="#B9C6D4" stroke-width="2"/>${L.map((t,i)=>`<text x="150" y="${90+z*.35+(i-(L.length-1)/2)*z*1.34}" text-anchor="middle" font-family="PingFang SC,Microsoft YaHei,Noto Sans SC,sans-serif" font-size="${z}" font-weight="600" fill="#3E4C5C">${t.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[c])}</text>`).join("")}</svg>`};
+const drawing=s=>{const z=[27,23,19].find(z=>cut(s,z).length*z*1.34<=124)??19;let L=cut(s,z);if(L.length>6)L=[...L.slice(0,5),L[5]+"…"];return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 180"><rect x="1.5" y="1.5" width="297" height="177" rx="10" fill="#F7F9FC" stroke="#B9C6D4" stroke-width="2" stroke-dasharray="7 6"/><text x="150" y="26" text-anchor="middle" font-family="PingFang SC,Microsoft YaHei,Noto Sans SC,sans-serif" font-size="13" font-weight="600" fill="#B4480F">还没画</text>${L.map((t,i)=>`<text x="150" y="${98+z*.35+(i-(L.length-1)/2)*z*1.34}" text-anchor="middle" font-family="PingFang SC,Microsoft YaHei,Noto Sans SC,sans-serif" font-size="${z}" font-weight="600" fill="#3E4C5C">${t.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[c])}</text>`).join("")}</svg>`};
 const probe=file=>{const j=JSON.parse(run("ffprobe",["-v","error","-show_entries","stream=codec_type,codec_name,width,height,pix_fmt:stream_tags=alpha_mode:format=duration","-of","json",file])),v=j.streams.find(s=>s.codec_type==="video");return {w:v?.width,h:v?.height,sec:+j.format?.duration||0,codec:v?.codec_name,alpha:/^(rgba|bgra|argb|abgr|yuva|ya\d|gbrap|pal8)/.test(v?.pix_fmt??"")||v?.tags?.alpha_mode==="1"||v?.tags?.ALPHA_MODE==="1"}};
 
 // 已经写好的分镜直接拿来用：一幕一个标题，或者一张表，一行一幕。认不出的行当作画面描述。
@@ -107,7 +107,7 @@ export function buildBoard(project,out="board.html",{open="first",library=[],css
     if(SOUND.test(file)){const p=probe(file);Object.assign(item,{kind:"sound",sec:p.sec,peaks:peaks(file)})}
     else if(svg){const t=bytes.toString("utf8"),box=t.match(/viewBox=["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/),w=+(box?.[1]??t.match(/\bwidth=["']([\d.]+)/)?.[1]??100),h=+(box?.[2]??t.match(/\bheight=["']([\d.]+)/)?.[1]??100);Object.assign(item,{kind:"logo",w,h,src:"data:image/svg+xml;base64,"+bytes.toString("base64")})}
     else{
-      const p=probe(file),clip=VIDEO.test(file),big=Math.max(p.w,p.h),size=clip||!p.alpha?720:420,decode=clip&&p.codec==="vp9"?["-c:v","libvpx-vp9"]:[];
+      const p=probe(file),clip=VIDEO.test(file),big=Math.max(p.w,p.h),size=clip?720:p.alpha?420:1200,decode=clip&&p.codec==="vp9"?["-c:v","libvpx-vp9"]:[];
       const thumb=run("ffmpeg",["-v","error",...decode,...(clip?["-ss",String(Math.min(1,p.sec*.3))]:[]),"-i",file,"-frames:v","1","-vf",`scale=${p.w>=p.h?`'min(${size},iw)':-2`:`-2:'min(${size},ih)'`}:flags=lanczos`,"-c:v","libwebp","-quality","82","-f","webp","pipe:1"]);
       Object.assign(item,{kind:clip?(p.alpha?"alpha":"clip"):p.alpha?"cut":"shot",w:p.w,h:p.h,...(clip?{sec:p.sec}:{}),src:"data:image/webp;base64,"+thumb.toString("base64")});
     }
@@ -141,8 +141,9 @@ export function buildBoard(project,out="board.html",{open="first",library=[],css
   const used=new Set([...data.all,...scenes.flatMap(s=>s.use.map(u=>u.id))]);
   // 抠图前的原照片、加效果前的那一张，用的是它们做出来的成品，不算没用上
   const step=new Set(listed.flatMap(i=>[i.cutOf,i.styledOf]).filter(Boolean)),source=i=>listed.some(l=>step.has(l.id)&&resolve(root,l.localPath??"")===resolve(root,i.file));
+  const wait="他没说要先看过，就接着做，不停下来等；说过要他确认的，等他回话再做。";
   return {ok:true,opened,page,...(why?{notOpened:why}:{}),
-    next:opened?"画布已经打开。用一句话告诉用户：看看画面和文案，想改就在上面改，点右上角复制，粘贴回来。说完接着做，不用等。":before&&!want?"网页已经更新，请用户刷新画布，然后接着做。":"画布没有弹出来，把 page 的路径给用户，然后接着做，不用等。",
+    next:opened?"画布已经打开。用一句话告诉用户：看看画面和文案，想改就在上面改，点右上角复制，粘贴回来。"+wait:before&&!want?"网页已经更新，请用户刷新画布。"+wait:"画布没有弹出来，把 page 的路径给用户。"+wait,
     ...(bare.length?{empty:`第 ${bare.join("、")} 幕画布上是空的，写上 use 或 see 再运行一次`}:{}),scenes:scenes.length,items:files_,unused:items.filter(i=>i.file&&!used.has(i.id)&&!source(i)).map(i=>i.id),missing:scenes.flatMap((s,n)=>s.need.map(x=>`第 ${n+1} 幕：${x}`)),noFile:lost,unreadable};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){

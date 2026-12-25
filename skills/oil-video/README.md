@@ -39,7 +39,6 @@ Pro 版会自己留意新版：平时跑命令时在后台查一次版本号，�
 ## 配置
 
 - `--style` 写风格名或目录，查找顺序见[风格协议](references/style-spec.md)。
-- **可选外部素材密钥**：若需接入 Pexels / Pixabay 高清图库与视频库，设置环境变量 `PEXELS_API_KEY` 或 `PIXABAY_API_KEY`；不配置亦可免 Key 使用内置实录、曲库、高清网页抓拍与开源公版通道。
 
 ## 使用
 

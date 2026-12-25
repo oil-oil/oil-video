@@ -14,7 +14,7 @@ import {extra as module} from './extras.mjs';
 import {LOOKS,makeSticker} from './sticker.mjs';
 
 const usage=`node kit/oil.mjs stock providers
-node kit/oil.mjs stock search --kind image|video|music|sfx --query TEXT [--limit 8] [--provider auto|pexels|pixabay|commons|nasa|archive|freesound] [--sheet 候选.jpg]
+node kit/oil.mjs stock search --kind image|video|music|sfx --query TEXT [--limit 8] [--provider auto|commons|nasa|archive|freesound] [--sheet 候选.jpg]
 node kit/oil.mjs stock fetch PROJ --id ID --url URL --kind image|video|music|sfx --license LICENSE --author NAME --title TITLE --source URL [--license-url URL] [--normalize-video]
 node kit/oil.mjs stock take PROJ --sheet 候选.jpg --no 3 --as camera
 node kit/oil.mjs stock batch PROJ --kind image --query TEXT --count N [--prefix wall] [--provider auto]
@@ -26,10 +26,10 @@ Fetch uses your supplied attribution. Verified means media and checksum checked,
 Review source terms, third-party rights and releases before publication. Freesound supplies previews.`;
 const kinds=['image','video','music','sfx'];
 const providers=[
- ['pexels',kinds.slice(0,2),'PEXELS_API_KEY'],['pixabay',kinds.slice(0,2),'PIXABAY_API_KEY'],
  ['commons',kinds],['nasa',kinds.slice(0,2)],['archive',kinds.slice(1)],['freesound',kinds.slice(2)]
-].map(([provider,kinds,key])=>({provider,kinds,key:key||null,keyRequired:!!key,configured:key?!!process.env[key]?.trim():null,available:!key||!!process.env[key]?.trim()}));
+].map(([provider,kinds])=>({provider,kinds}));
 const nasaTerms='https://www.nasa.gov/nasa-brand-center/images-and-media/';
+// 不再去这两家搜，但从那里下载来的图、旧工程里登记过的，许可照样认
 const commercial={'Pexels License':'https://www.pexels.com/license/','Pixabay Content License':'https://pixabay.com/service/license-summary/'};
 const cc='https://creativecommons.org/';
 function rights(label,url=''){
@@ -160,22 +160,7 @@ async function freesound(kind,q){
   return [{title:card.match(/data-title="([^"]+)"/)?.[1],author:decodeURIComponent(link[2]),...rights('CC0'),sourceUrl:'https://freesound.org'+link[1],downloadUrl:url,durationSec:card.match(/data-duration="([^"]+)"/)?.[1]}];
  });
 }
-async function pexels(kind,q,n){
- const video=kind==='video',data=await json(query('https://api.pexels.com/'+(video?'videos':'v1')+'/search',{query:q,per_page:Math.min(80,n)}),{Authorization:process.env.PEXELS_API_KEY});
- return (data.videos||data.photos).map(x=>{
-  const f=video?x.video_files.filter(v=>v.file_type==='video/mp4').sort((a,b)=>Math.abs(a.width-1920)-Math.abs(b.width-1920))[0]:x;
-  return {title:x.alt||q,author:x.photographer||x.user?.name,...rights('Pexels License'),sourceUrl:x.url,downloadUrl:video?f?.link:x.src.original,thumb:video?x.image:x.src.medium,width:f?.width,height:f?.height,durationSec:x.duration};
- });
-}
-async function pixabay(kind,q,n){
- const video=kind==='video',data=await json(query('https://pixabay.com/api/'+(video?'videos/':''),{key:process.env.PIXABAY_API_KEY,q,per_page:Math.max(3,n),...(video?{}:{image_type:'photo'})}));
- return data.hits.map(x=>{
-  const f=x.videos?.large||x.videos?.medium;
-  const scale=Math.min(1,1280/Math.max(x.imageWidth,x.imageHeight));
-  return {title:x.tags||q,author:x.user,...rights('Pixabay Content License'),sourceUrl:x.pageURL,downloadUrl:video?f?.url:x.largeImageURL,thumb:video?f?.thumbnail:x.webformatURL,width:video?f?.width:Math.round(x.imageWidth*scale),height:video?f?.height:Math.round(x.imageHeight*scale),durationSec:x.duration};
- });
-}
-const sources={commons,nasa,archive,freesound,pexels,pixabay};
+const sources={commons,nasa,archive,freesound};
 function creditUrl(value){
  const u=http(value);
  if(u.search||u.hash||/%2f/i.test(u.href))throw Error('Source must be a stable page URL without query or fragment');
@@ -183,8 +168,9 @@ function creditUrl(value){
 }
 async function* candidates({kind,query:q,provider='auto'},n){
  if(!q?.trim())throw Error('Missing query');
- const options=providers.filter(p=>p.available&&p.kinds.includes(kind)&&(provider==='auto'||p.provider===provider));
- if(!options.length)throw Error('No configured provider for this kind');
+ if(/^(pexels|pixabay)$/i.test(provider))throw Error(provider+' 这个来源已经去掉了，它要配 Key。不写 --provider 就会去不用 Key 的图库找。你从它的网站自己下载的图照样能用，用 assets add 登记');
+ const options=providers.filter(p=>p.kinds.includes(kind)&&(provider==='auto'||p.provider===provider));
+ if(!options.length)throw Error('--provider 写 '+providers.filter(p=>p.kinds.includes(kind)).map(p=>p.provider).join('、')+'，或者不写');
  const seen=new Set();
  for(const {provider:name} of options){
   let rows;
@@ -344,7 +330,7 @@ async function main(){
  if(items.length)break;
  }
  if(o.sheet&&items.length){await sheet(thumbs,o.sheet);fs.writeFileSync(o.sheet+'.json',JSON.stringify(items,null,1));console.error('候选图 '+o.sheet)}
- if(!batch&&!items.length)console.error('没有合适的。换个更常见的英文词再试一次，还没有就换一样东西');
+ if(!batch&&!items.length)console.error('没有合适的。换个更常见的英文词再试一次，还没有就别找了，直接画、生成或自己拼');
  if(batch&&items.length<n)process.exitCode=1;
  return batch?{ok:items.length===n,items,requested:n}:items;
 }

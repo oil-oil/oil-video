@@ -38,8 +38,8 @@ button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 #name{font:900 64px/1.2 "Songti SC","Noto Serif SC","STSong",serif;letter-spacing:-.01em;white-space:nowrap}
 .count{font-size:20px;color:var(--soft);font-weight:500;white-space:nowrap}
 
-.scene{user-select:none;-webkit-user-select:none;display:grid;grid-template-columns:var(--fw) var(--sw);grid-template-rows:84px auto auto;column-gap:26px;align-items:start;width:max-content}
-.head{grid-column:1/3;justify-self:start;display:flex;align-items:center;gap:14px;height:60px;white-space:nowrap;max-width:calc(var(--fw) + var(--sw) + 26px);cursor:grab}
+.scene{user-select:none;-webkit-user-select:none;display:grid;grid-template-columns:var(--fw);grid-template-rows:84px auto auto;align-items:start;width:max-content}
+.head{justify-self:start;display:flex;align-items:center;gap:14px;height:60px;white-space:nowrap;max-width:var(--fw);cursor:grab}
 .head .n{flex:none;min-width:58px;height:58px;padding:0 10px;border-radius:12px;background:var(--oil-accent);color:#052635;font-size:34px;font-weight:700;line-height:58px;text-align:center;font-variant-numeric:tabular-nums}
 .head .t{overflow:hidden;text-overflow:ellipsis;font-size:40px;line-height:1.35;font-weight:690;letter-spacing:-.025em;min-width:44px}
 .frame{position:relative;width:var(--fw);border:2px solid #B0C0D0;border-radius:8px;background:#fff;cursor:crosshair}
@@ -61,7 +61,9 @@ button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 #view.boxing,#view.boxing *{cursor:crosshair!important}
 @media(pointer:coarse){#handles i{width:38px;height:38px}#handles i::before{width:11px;height:11px}}
 
-.side{width:var(--sw);display:grid;gap:16px}
+/* 画面是主角，话都在它底下：左边口播，右边画面上的字和说明 */
+.side{width:var(--fw);margin-top:22px;display:grid;grid-template-columns:var(--sw) 1fr;gap:26px;align-items:start;font-size:20px;line-height:1.6}
+.side h3{font-size:16px}.side .text p{font-size:23px}.side .minor p,.side .note p{font-size:19px}
 .words{display:grid;gap:12px}.words{background:#fff;box-shadow:0 0 0 8px #fff;border-radius:2px}
 .put{position:absolute;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .put img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
@@ -87,7 +89,7 @@ button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 /* 便签：右下角翘起一点 */
 .paper{position:relative;padding:16px 20px 20px;background:linear-gradient(315deg,transparent 21px,var(--c) 21.500px)}
 .paper::after{pointer-events:none;content:"";position:absolute;right:0;bottom:0;width:30px;height:30px;background:linear-gradient(315deg,transparent 50%,var(--f) 50%);border-top-left-radius:9px}
-.memo{--c:var(--yellow);--f:var(--fold)}.memo h3{color:#7C6517}
+.memo{--c:#FFF3C2;--f:#F6E08E}.memo h3{color:#7C6517}
 .note{--c:#FFD9E4;--f:#F2AFC3}
 .note.bare:not(.chosen){display:none}
 .scene.chosen .note.bare:not(.chosen){display:flex;width:fit-content;align-items:center;gap:8px;cursor:pointer;padding:4px 10px;color:#265480;background:#EEF6FF;border-radius:8px}
@@ -185,8 +187,8 @@ button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 @media(max-width:760px){
   #zoom{bottom:calc(14px + env(safe-area-inset-bottom));height:52px}#zoom button{height:44px;min-width:44px}
   .desk-only{display:none!important}.phone-only{display:grid!important}
-  .scene{grid-template-columns:var(--fw)}.head{grid-column:1;max-width:var(--fw)}.head .n{height:42px;min-width:42px;line-height:42px;font-size:24px;border-radius:10px}.head .t{font-size:25px}
-  .side{grid-column:1;width:var(--fw);margin-top:16px;display:grid;grid-template-columns:1fr}
+  .head .n{height:42px;min-width:42px;line-height:42px;font-size:24px;border-radius:10px}.head .t{font-size:25px}
+  .side{margin-top:16px;gap:16px;grid-template-columns:1fr;font-size:17px;line-height:1.65}.side h3{font-size:14px}.side .text p{font-size:19px}.side .minor p,.side .note p{font-size:16px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -411,7 +413,7 @@ const set=(el,p)=>{el.style.transform=`translate(${p.x}px,${p.y}px)`};
 // 先量每一幕有多大，再照铺法摆。人自己挪过的（S.at）听人的
 let rowPlan;
 function place(){
-  const small=phone.matches,ratio=B.ratio[0]/B.ratio[1],fw=small?Math.min(354,innerWidth-36):ratio>1.15?690:ratio>.9?500:430,sw=small?fw:360,ch=small?92:112;
+  const small=phone.matches,ratio=B.ratio[0]/B.ratio[1],fw=small?Math.min(354,innerWidth-36):ratio>1.15?980:ratio>.9?760:620,sw=small?fw:Math.round(fw*.6),ch=small?92:112;
   for(const [k,v] of [["--fw",fw],["--sw",sw],["--ch",ch]])world.style.setProperty(k,v+"px");
   const cells=S.scenes.map((s,n)=>{const e=sceneEl(s.id);return {id:s.id,n,e,w:e.offsetWidth,h:e.offsetHeight,fh:$(".frame",e).offsetHeight}}),chips=new Map(B.items.map(i=>[i.id,chipOf(i.id)])),loose=B.items.filter(idle),name=$("#name");
   name.style.width="";P={scene:new Map(),chip:new Map()};
@@ -653,7 +655,7 @@ function glide(vx,vy){const v=Math.hypot(vx,vy);if(v<90||calm.matches)return res
 // 走近和退远：眼睛盯着的那一点走直线，远近按比例变
 function fly(to,T=.52){rest();const a={...cam},t0=performance.now();if(calm.matches)T=.001;to=hold(to);(function f(t){const p=clamp((t-t0)/1000/T),u=p*p*p*(p*(6*p-15)+10),z=Math.exp(Math.log(a.z)+(Math.log(to.z)-Math.log(a.z))*u),k=Math.abs(to.z-a.z)<1e-4?u:(1/a.z-1/z)/(1/a.z-1/to.z);cam={z,x:z*(a.x/a.z+(to.x/to.z-a.x/a.z)*k),y:z*(a.y/a.z+(to.y/to.z-a.y/a.z)*k)};look();if(p<1)roll=requestAnimationFrame(f);else rest()})(t0)}
 const frameAll=()=>{const s=phone.matches,m=s?[12,72,12,84]:[36,82,36,84],w=innerWidth-m[0]-m[2],h=innerHeight-m[1]-m[3],z=Math.min(w/box.w,h/box.h,1);return {z,x:m[0]+(w-box.w*z)/2-box.x*z,y:m[1]+(h-box.h*z)/2-box.y*z}};
-let near=-1;function closer(id){const q=P.scene.get(id),s=phone.matches,L=s||q.left==null?q.x:Math.min(q.left,q.x),p={x:L,y:q.y,w:q.x+q.w-L,h:q.h},m=s?[18,74,18,84]:[60,84,60,86],w=innerWidth-m[0]-m[2],h=innerHeight-m[1]-m[3],z=s?w/p.w:clamp(Math.min(w/p.w,h/p.h),.94,1.5);near=at(id);fly({z,x:m[0]+(w-p.w*z)/2-p.x*z,y:(p.h*z>h?m[1]:m[1]+(h-p.h*z)/2)-p.y*z})}
+let near=-1;function closer(id){const q=P.scene.get(id),s=phone.matches,L=s||q.left==null?q.x:Math.min(q.left,q.x),p={x:L,y:q.y,w:q.x+q.w-L,h:q.h},m=s?[18,74,18,84]:[60,84,60,86],w=innerWidth-m[0]-m[2],h=innerHeight-m[1]-m[3],z=s?w/p.w:clamp(Math.min(w/p.w,h/p.h),s?.94:.8,1.5);near=at(id);fly({z,x:m[0]+(w-p.w*z)/2-p.x*z,y:(p.h*z>h?m[1]:m[1]+(h-p.h*z)/2)-p.y*z})}
 const all=()=>{near=-1;fly(frameAll())};
 function step(d){
   let current=near;

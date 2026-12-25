@@ -24,8 +24,8 @@
 
 **盖住字，看得出在讲什么吗？**
 
-- **题目里有真东西，就用真照片、真截图。** 票据、相机、房子、软件界面，先去搜、去截，两行命令见底座 `SKILL.md`。找得到就别自己画一个代替。
-- 题目里没有实物，就让会变的东西当主角：一段时间、一格额度、一张纸条、一段录音。
+- **先直接画。** 让会变的那样东西当主角：一段时间、一格额度、一张纸条、一段录音，画它怎么变，别换成一件比喻的实物。线粗细一致，形状干净，大到占住画面。
+- 真产品的界面和 logo 用官网的，用户给的照片照用。别的怎么来，见底座的 `references/media-sourcing.md`。
 - 跟变化没关系的实物不放。
 - 同一件东西可以一路带到最后，不用每换一处就换主角。
 - 它一变，和它有关的数字、线、字同时跟着变。
@@ -108,12 +108,12 @@ S.button(paper, {x, y, w, logo:"assets/logo.svg", says:["三份资料", "正在�
 ```
 
 - 它们返回 `{el, land, next}`。接着动它，写 `paper.toss(便签.el, {t:便签.next, by:me})`，不是便签本身。`land` 是贴牢那一秒。
-- 可加 `h` `tilt` `color` `from:"right"`。照片的贴图效果 `outline`、`torn`、`mono` 一条片只挑一种，别再另加影子。logo 写 `tilt:0` 摆正。没有合适的照片，用 `S.solid` 拼一个。
+- 可加 `h` `tilt` `color` `from:"right"`。照片的贴图效果 `outline`、`torn`、`mono` 一条片只挑一种，别再另加影子。logo 写 `tilt:0` 摆正。要一样像真的物件，用 `S.solid` 拼。
 - 自己写的元素先在 `paper.el` 里摆在最后的位置，再 `paper.put`：`from:主角` 是从它身上抽出一份，写成 `[图, 名字]` 一起拖，`soft:true` 让长条跟着弯，`how:"draw"` 拉框，`how:"type"` 打字。
 
 ## 能直接跑的一页
 
-不用自己找图，直接能跑。学它怎么一张对一墙，怎么凑近看那一下，数字怎么跟着真的张数走。开头和结尾是这道题自己长出来的，别照搬。题目、版式和顺序也换成你的，图换成真照片。
+直接能跑。学它怎么一张对一墙，怎么凑近看那一下，数字怎么跟着真的张数走。开头和结尾是这道题自己长出来的，别照搬。题目、版式和顺序也换成你的，照片换成你这道题里的东西。
 
 ```html
 <!doctype html><meta charset="utf-8"><style>
@@ -123,7 +123,7 @@ S.button(paper, {x, y, w, logo:"assets/logo.svg", says:["三份资料", "正在�
 <script src="/__kit__/oil-runtime.js"></script><script src="oil-style.js"></script><script>
 const S = OilKit.styled, paper = S.sheet(document.body), me = S.hand(document.body)   // 一张画布，一只手。1920×1080 是一屏
 const V = innerHeight > innerWidth, COLS = V ? 5 : 7, W = V ? 184 : 232, H = V ? 184 : 142, GAP = 16
-const pic = n => `/__kit__/wallpapers/${n}.jpg`                                       // 占位的图。换成你搜来的照片、真截图
+const pic = n => `/__kit__/wallpapers/${n}.jpg`                                       // 占位的图。换成你画的、生成的，或用户给的
 const rest = ["hills-haze", "petal-blush", "silk-blueorange", "arc-mint", "fold-lilac", "hills-night", "silk-tahoe", "waves-arctic", "fold-tide", "arc-blue", "ribbon-graphite"]
 
 // 1. 先把东西都摆好：35 张照片，24 张是同一张
@@ -164,7 +164,7 @@ renderAt(0)
 
 ## 红线
 
-1. 不画卡通和插画，不拿胶带、邮票凑热闹。
+1. 不画卡通小人和装饰插画，不拿胶带、邮票凑热闹。
 2. 没有来由就不变。
 3. 数字对，出自同一个来源。编的内容会让人当真时，在它旁边写明示意。
 4. 外来的图和声音都登记、都署名。
