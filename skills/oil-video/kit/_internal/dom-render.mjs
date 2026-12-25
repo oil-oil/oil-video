@@ -559,6 +559,7 @@ try {
     const info=await manifestKit.manifest(root,openBrowsers,{duration,fps:FPS});
     const result=await inspect({request,primary,info,W,H,FPS,root});
     if(request.mode==="track")result.notes=await primary.browser.evaluate("[...(window.__oilNotes||[]),...(window.__oilAsk||[]).flatMap(f=>f())]");
+    if(request.mode==="track")result.lens=await primary.browser.evaluate("window.__oilLens?.()??null");
     if(errors.length) throw Error(errors.join("\n"));
     console.log(JSON.stringify(result));
   } else if (opts.smoke) {

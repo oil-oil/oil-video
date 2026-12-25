@@ -43,7 +43,7 @@ Pro 版会自己留意新版：平时跑命令时在后台查一次版本号，�
 
 ## 使用
 
-从 [SKILL.md](SKILL.md) 开始。检查成片用 `look`。用自带引擎做动画时，`try` 试一段或出粗片，`cues` 排声音，`deliver` 出成片。
+从 [SKILL.md](SKILL.md) 开始。看粗片、试一段、检查成片都用 `look`，`cues` 排声音，`deliver` 出成片。
 
 每个画幅各用一个项目目录。专项调试见[底层命令](references/troubleshooting.md)。风格包与参考片学习见[风格协议](references/style-spec.md)和[学习流程](references/replication.md)。
 

@@ -30,7 +30,7 @@ node kit/oil.mjs stock search --kind image --query "mechanical keyboard" --limit
 node kit/oil.mjs stock take "$PROJ" --sheet 候选.jpg --no 3 --as keyboard --name 键盘   # 下载、抠好、登记署名，得到 assets/keyboard.png
 ```
 
-加 `--look outline` 直接做成贴图，加 `--whole` 整张都要，里面有认得出的人加 `--person`。
+加 `--look outline` 直接做成贴图，加 `--whole` 整张都要，存成 `assets/名字-photo.jpg`，以回执里的 `file` 为准，里面有认得出的人加 `--person`。
 
 自己手上的照片和视频，用 `cutout` 抠：
 

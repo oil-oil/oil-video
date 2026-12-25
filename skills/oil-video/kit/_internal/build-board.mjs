@@ -139,9 +139,11 @@ export function buildBoard(project,out="board.html",{open="first",library=[],css
   const why=want?showPage(page):open==="never"?"写了 --no-open":"",opened=want&&!why;if(opened&&!before)appendFileSync(page,OPENED);
   const bare=scenes.flatMap((s,n)=>s.use.length||s.need.length||s.see?[]:[n+1]);
   const used=new Set([...data.all,...scenes.flatMap(s=>s.use.map(u=>u.id))]);
+  // 抠图前的原照片、加效果前的那一张，用的是它们做出来的成品，不算没用上
+  const step=new Set(listed.flatMap(i=>[i.cutOf,i.styledOf]).filter(Boolean)),source=i=>listed.some(l=>step.has(l.id)&&resolve(root,l.localPath??"")===resolve(root,i.file));
   return {ok:true,opened,page,...(why?{notOpened:why}:{}),
     next:opened?"画布已经打开。用一句话告诉用户：看看画面和文案，想改就在上面改，点右上角复制，粘贴回来。说完接着做，不用等。":before&&!want?"网页已经更新，请用户刷新画布，然后接着做。":"画布没有弹出来，把 page 的路径给用户，然后接着做，不用等。",
-    ...(bare.length?{empty:`第 ${bare.join("、")} 幕画布上是空的，写上 use 或 see 再运行一次`}:{}),scenes:scenes.length,items:files_,unused:items.filter(i=>i.file&&!used.has(i.id)).map(i=>i.id),missing:scenes.flatMap((s,n)=>s.need.map(x=>`第 ${n+1} 幕：${x}`)),noFile:lost,unreadable};
+    ...(bare.length?{empty:`第 ${bare.join("、")} 幕画布上是空的，写上 use 或 see 再运行一次`}:{}),scenes:scenes.length,items:files_,unused:items.filter(i=>i.file&&!used.has(i.id)&&!source(i)).map(i=>i.id),missing:scenes.flatMap((s,n)=>s.need.map(x=>`第 ${n+1} 幕：${x}`)),noFile:lost,unreadable};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
   try{

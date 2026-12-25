@@ -59,7 +59,7 @@ const end = R.line("end", "**** # -----")
 ## 试一段，出成片
 
 ```bash
-node kit/oil.mjs try "$PROJ" --range 1..2.4
+node kit/oil.mjs look "$PROJ" --range 1..2.4
 node kit/oil.mjs deliver "$PROJ" --ratio 16:9
 ```
 

@@ -1,20 +1,20 @@
 ---
 name: "freeform-canvas"
-description: "用户指定「无边白板」或无限画布风格制作视频，或比较方向时加载。一块画布边讲边往上添，题目里的东西各用各的样子贴上来：抠好的照片、撕下来的纸条、录音条、便签，用线连着讲清楚。"
+description: "用户指定「无边白板」或无限画布风格制作视频，或比较方向时加载。一块画布上，手一动，相关的东西当场跟着变，边讲边往上添。用户点了别的风格，或只要静态图时不用。"
 license: MIT
 metadata:
   version: "7.4.0"
   oil_video_extension: true
   style_id: "freeform-canvas"
   base_skill: oil-video-v2
-  min_base_version: "9.7.0"
+  min_base_version: "9.8.0"
 ---
 
 # 无边白板
 
-开场就让手拖进主角，讲到什么再添什么。拖一样，相关的当场跟着变。换话题就把画布拖到另一块，换个摆法，旧的留在原处。
+先想第一眼观众会等哪件事发生，再凑近让他看见哪一下改变了局面，退远看见影响了多大一片。讲到什么再添什么，添上的留着。
 
-先看 [steps.jpg](steps.jpg) 和 `signature.mp4`，再读 [VIDEO_STYLE.md](VIDEO_STYLE.md)，然后想画面。参考数值在 [style.tokens.json](style.tokens.json)。真实产品保持原貌。
+先读 [VIDEO_STYLE.md](VIDEO_STYLE.md)，再看 [steps.jpg](steps.jpg) 的排布和 `signature.mp4` 的手感，别照抄它们的开头。参考数值在 [style.tokens.json](style.tokens.json)。真实产品保持原貌。
 
 在 Oil Video 安装目录运行。STYLE 指向本包目录，PROJ 指向项目目录，RATIO 使用约定画幅。先套用风格，按说明把整片做完，再出片、检查，按发现的问题改。
 

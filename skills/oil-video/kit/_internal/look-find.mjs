@@ -1,21 +1,27 @@
 // What a doubtful moment looks like in numbers. Pixels work on any film,
 // element tracks name the object. Thresholds favour silence over noise.
 export const KINDS={
+  // Too little is a fault as well. Left unsaid, every round of repairs made films quieter.
+  open:{name:"开头没劲",weight:12,why:"片子从摆好的画面开始，事情还没发生",fix:"第 0 秒就让动作做到一半：拖着的已经拖出去半截，要掉的已经歪了，要满的只差一格",ok:"整条片子就是要安静，而且第一眼已经有一样让人想看下去的东西"},
+  flat:{name:"太平了",weight:11,why:"这一段没有新的事发生，前后几幕也都差不多静",fix:"让讲到的那件东西在这一段里再变一次，凑近看它，或者退远看它影响了多大一片。没有新内容就直接剪短",ok:"有意留给人细读，或者正好是最重那一下之后的停顿"},
+  small:{name:"全片没有一下是大的",weight:11.5,why:"每个动作都只动一小块，没有哪一下让人记住",fix:"挑最要紧的那一下，做得更近、更大、更快：凑近到占满画面，变完一把退远，或者让一大片东西一起变",ok:"有意安静的自述"},
+  far:{name:"镜头从头到尾一样远",weight:11.4,why:"所有东西一直是差不多的大小，看着像一张网页",fix:"要紧的那一刻凑近，变完退远。无边白板写 paper.go([{t:那一刻, to:那样东西}, {t:变完, to:paper}])",ok:"整条就是一件东西在原地变，而且它已经够大"},
+  narrow:{name:"凑近了还是小",weight:9.2,why:"这样东西又窄又长，整个框进来，两边就空着",fix:"别看整个，看它要紧的那一段：to 写它里面的那一行、那颗按钮，或者写 fill:'cover', at:[.5,.2] 铺满画面，at 是看它的哪一处",ok:"就是要让人看清它的整个轮廓"},
   caption:{name:"光标碰到字幕",weight:9,why:"光标图形和字幕字框重叠",fix:"把光标路径或停留位置挪开，核对字幕可读性",ok:"有意指向字幕且没有挡住字"},
-  jump:{name:"一帧突变",weight:9,why:"用 t 大于某个时刻直接切换了样式、显示或位置，中间没有过程",fix:"给这个变化一段 0.15 到 0.4 秒的过程，或让它从已有的东西里长出来"},
+  jump:{name:"一帧突变",weight:9,why:"用 t 大于某个时刻直接切换了样式、显示或位置，中间没有过程",fix:"给这个变化一段 0.15 到 0.4 秒的过程，或让它从已有的东西里长出来。补的是过程，动作的大小和快慢别减",ok:"有意的一记快切、闪一下、砸下来，原速看着有力就留着"},
   back:{name:"倒流",weight:9.5,why:"下一段用了变化之前的旧状态起步",fix:"让后一段接着前一段的结束状态往下走"},
-  cut:{name:"整屏硬切",weight:4,why:"两幕之间没有任何东西承接",fix:"找一件两幕都有的东西，让它带着换过去",ok:"有意卡在重音上的剪辑，前后视线落点一致"},
+  cut:{name:"整屏硬切",weight:4,why:"两幕之间没有任何东西承接",fix:"找一件两幕都有的东西，让它带着换过去，别改成淡入淡出",ok:"有意卡在重音上的剪辑，前后视线落点一致"},
   swap:{name:"整屏原地换掉",weight:10,why:"每个话题各写了一页，到点换掉或淡掉，画布自己没有动",fix:"把新话题放到画布的另一块地方，换话题时用手把画布拖过去，旧内容留在原处。一行就够：paper.board({t, by:me})，见风格说明",ok:"片尾清场，或口播就在说“全部推倒重来”"},
   bare:{name:"拖过去是空的",weight:7,why:"新地方只写了标题，主角等画布停稳才开始进场",fix:"把这一块的主角先摆在那边，不写 t，画布一拖就露出来。讲到别的再由手添",ok:"有意留一拍白，等下一句话"},
   sprout:{name:"东西自己冒了出来",weight:6,why:"到点改了显示或透明度，没有手去放，旁边也没有东西带它",fix:"让手拖进来或点出来，或跟着旁边的动作一起出：paper.put(元素, {t, by:me})",ok:"数字、对勾这类跟着结果变的小东西"},
   ghost:{name:"两层半透明叠着，有重影",weight:8,why:"新旧两幕同时淡入淡出",fix:"先让旧的整个移走或被盖住，再让新的出来，任何时刻只留一套能读的字。一张画布上的片子，把画布拖过去就不会叠"},
   under:{name:"物件钻到别人下面",weight:8.5,why:"正在动的主角层级比旁边的低",fix:"动作开始前就把它提到最上层，结束后再放回去",ok:"它本来就该被装进去或藏到后面"},
   sliver:{name:"残留一条没清掉的边",weight:7,why:"旧画面没有完全移出或裁净，差了几个像素",fix:"把移出距离或裁切多给一点，动作结束后直接隐藏旧画面"},
-  rush:{name:"第一帧就冲到最快",weight:7.5,why:"用了只减速的曲线，或者按下的同时就开始位移",fix:"换成慢起、中段最快、滑停的曲线，手抓的东西先握住 0.05 到 0.1 秒"},
-  crawl:{name:"后半程一直慢慢蹭",weight:5,why:"曲线尾巴太长，早就到位了还在挪",fix:"缩短时长或换尾巴短的曲线，让最后一成路程不超过四成时间"},
+  rush:{name:"第一帧就冲到最快",weight:7.5,why:"用了只减速的曲线，或者按下的同时就开始位移",fix:"换成慢起、中段最快、滑停的曲线，手抓的东西先握住 0.05 到 0.1 秒，走多远、多快都不用减",ok:"甩开、弹出、被撞开的那一下，本来就该一上来就快"},
+  crawl:{name:"后半程一直慢慢蹭",weight:5,why:"曲线尾巴太长，早就到位了还在挪",fix:"缩短时长或换尾巴短的曲线，让最后一成路程不超过四成时间",ok:"有意滑停，或者原速看不出在蹭"},
   early:{name:"零件比主人先到",weight:6,why:"装饰线、圆点一直在，只有旁边的字做了出场",fix:"让它和旁边的字一起出场，或等字到了再长出来",ok:"有意先画线，紧接着出字"},
   empty:{name:"空台，主角迟到",weight:6.5,why:"下一幕的主角等转场做完才开始入场",fix:"让主角在转场结束前就到位，或跟着转场一起带进来"},
-  still:{name:"长时间没有变化",weight:3,why:"这一段没有安排新的信息",fix:"缩短停留，或让讲到的那件东西自己变一下",ok:"留给观众细读的停顿，或片尾落版"},
+  still:{name:"长时间没有变化",weight:3,why:"这一段没有安排新的信息",fix:"让讲到的那件东西自己变一下，或缩短停留",ok:"留给观众细读的停顿，或片尾落版"},
   idle:{name:"手在动，内容没动",weight:4.5,why:"用光标的走动填时间",fix:"让讲到的东西自己变化，手没事做就停住",ok:"手正走向马上要点的目标"},
   sound:{name:"声音和动作没对上",weight:4,why:"声音按动作的开始或旧的时刻摆放，动作改过之后没有跟着改",fix:"把声音的重音放到真正接触、停住或切换的那一帧",ok:"有意提前的铺垫声，或说话声"}
 };
@@ -322,12 +328,13 @@ export function findTracks(track,map,s,info){
       // A drawn line carried along by its board is not being drawn.
       if(item.line&&g.reduce((n,x)=>n+Math.hypot(x.q[2]-x.p[2],x.q[3]-x.p[3]),0)>path*.5)return;
       const rest=at(id,a-3);
-      const rush=rest&&rest[6]>.5&&g[1].d>g[0].d*.5&&g[0].d>=top*.9&&g[0].d>diag*.014&&g[0].d/path>.045&&seenBefore&&g.length>6;
+      // Already flying when it comes into view is an entrance, not a start.
+      const rush=rest&&rest[6]>.5&&rest[9]*rest[10]>rest[4]*rest[5]*.4&&g[1].d>g[0].d*.5&&g[0].d>=top*.9&&g[0].d>diag*.014&&g[0].d/path>.045&&seenBefore&&g.length>6;
       const held=cursors.some(c=>{const u=at(c,a),v=at(c,b);return u&&v&&Math.hypot(v[2]-u[2],v[3]-u[3])>path*.4});
       const series=g.slice(0,6).map(x=>Math.round(x.d)).join("、");
       if(rush)out.push({kind:"rush",sure:held||g[0].d/path>.09,at:vt(g[0].f),start:vt(a),end:vt(b),size:Math.min(1,.55+g[0].d/diag*4),area:box,who:item.name,id,
         what:`${(n/fps).toFixed(2)} 秒走 ${px(path)}，第 1 帧就走了 ${px(g[0].d)}，是全程最快的一帧。前几帧依次走 ${series} 像素`+(m.ninety<.5?`，走完九成只用了 ${Math.round(m.ninety*100)}% 的时间，后面都在慢慢蹭`:"")});
-      else if(!item.cursor&&n/fps>=.5&&m.ninety<.42&&path*.1>8&&g.length>n*.7)out.push({kind:"crawl",sure:false,at:vt(a+ninety),start:vt(a),end:vt(b),size:.4,area:box,who:item.name,id,
+      else if(!item.cursor&&!item.made&&n/fps>=.5&&m.ninety<.42&&path*.1>8&&g.length>n*.7)out.push({kind:"crawl",sure:false,at:vt(a+ninety),start:vt(a),end:vt(b),size:.4,area:box,who:item.name,id,
         what:`${(n/fps).toFixed(2)} 秒走 ${px(path)}，前 ${(ninety/fps).toFixed(2)} 秒走完九成，剩下 ${((n-ninety)/fps).toFixed(2)} 秒只挪了 ${px(path*.1)}`});
     };
     for(const x of steps){if(seg.length&&x.f-seg.at(-1).f>3)close();seg.push(x)}
@@ -433,6 +440,8 @@ export function findTracks(track,map,s,info){
     let scene=false;for(let p=over;p>=0&&!isInside(items,id,p);p=items[p]?.parent??-1){const c=at(p,top[0]);if(c&&c[9]*c[10]>area*.6)scene=true}
     // A tool bar or caption declared to stay on top is passed under by whatever travels.
     if(scene||items[over].over)continue;
+    // Things drawn into another pass their neighbours on the way. That is the move itself.
+    const [a1,b1]=(items[id].into??"").split(",").map(Number),now=top[0]/fps;if(items[id].into&&now>=a1-.05&&now<=b1+.05)continue;
     const first=moves.filter(m=>m.id===id||isInside(items,id,m.id)).find(m=>m.start<=vt(top[0])+.05&&m.end>=vt(top[0])-.05);
     const a=first?Math.round((first.start/map.slow+map.start)*fps):l[0][0],p=at(id,a),q=at(over,a);
     if(!p||!q)continue;
@@ -546,7 +555,7 @@ export function turns({diff,fps,count},moves,duration){
     if(v>.35&&after<Math.max(.05,v*.35)&&total[f-1]>Math.max(.2,v*.35))marks.push({t:f/fps,power:1+v,name:"动作停住"});
     if(before<.04&&v>.12&&after>=v*.35)marks.push({t:f/fps,power:.6,name:"动作开始"});
   }
-  for(const m of moves)if(!m.cursor&&m.end<duration-.05)marks.push({t:m.end,power:2,name:m.who+" 停住"},{t:m.start,power:.6,name:m.who+" 开始动"});
+  for(const m of moves)if(!m.cursor&&m.end<duration-.05)marks.push({t:m.end,from:m.start+m.ninety*(m.end-m.start),power:2,name:m.who+" 停住"},{t:m.start,power:.6,name:m.who+" 开始动"});
   return marks;
 }
 // Sparse hits only. Speech and music would turn every syllable into a claim.
@@ -583,7 +592,8 @@ export function findSound({s,moves,map,cues,duration,wave,notes}){
         out.push({kind:"sound",sure:false,at:h.t,start:h.t,end:h.t+.1,size:.5,area:null,who:h.name,what:"这一声响的时候画面上什么都没发生"});
       continue;
     }
-    if(close.some(m=>Math.abs(m.t-h.t)<=.045))continue;
+    // Set down, then still swaying a little: anywhere from arrival to rest is on time.
+    if(close.some(m=>Math.abs(m.t-h.t)<=.045||h.t>=(m.from??m.t)-.045&&h.t<=m.t))continue;
     const best=close.reduce((a,b)=>b.power/(.1+Math.abs(b.t-h.t))>a.power/(.1+Math.abs(a.t-h.t))?b:a),gap=h.t-best.t;
     out.push({kind:"sound",sure:false,at:Math.min(h.t,best.t),start:Math.min(h.t,best.t),end:Math.max(h.t,best.t),size:Math.min(1,.4+Math.abs(gap)*2),area:null,who:h.name,
       what:`声音在 ${h.t.toFixed(3)} 秒，最近的${best.name}在 ${best.t.toFixed(3)} 秒，${gap>0?"晚":"早"}了 ${Math.round(Math.abs(gap)*1000)} 毫秒（${Math.round(Math.abs(gap)*fps)} 帧）`+(h.heard!=null?`。这个音是慢慢鼓起来的，从 ${h.heard.toFixed(2)} 秒就听得见，换一个起音干脆的会更准`:"")});
@@ -626,3 +636,32 @@ export function merge(found,measured=found.some(f=>f.id!=null||f.share!=null&&!f
   return out.sort((a,b)=>score(b)-score(a));
 }
 const score=f=>KINDS[f.kind].weight*(.5+f.size/2)*(f.sure?1:.75);
+
+// How much happens, a tenth of a second at a time, in sixteen by nine patches. Large things count, fidgets do not.
+export function paceOf(s){
+  const step=s.fps/10,n=Math.floor((s.count-1)/step),K=s.cols*s.rows,out=[];
+  for(let i=0;i<n;i++){const a=s.tone[Math.round(i*step)],b=s.tone[Math.min(s.count-1,Math.round((i+1)*step))];let d=0;for(let k=0;k<K*3;k++)d+=Math.abs(a[k]-b[k]);out.push(d/K/3)}
+  return out;
+}
+// Thresholds come from some twenty real films: the ones people found dull sit well under, the finished samples above.
+// lens is what a canvas knows about its own camera. Unknown stays unsaid.
+export function findPace(s,info,{talk=false,lens=null}={}){
+  const m=paceOf(s),T=info.duration,out=[],at=v=>+v.toFixed(1),add=(kind,who,what,start,end,more)=>out.push({kind,who,what,start,end,at:(start+end)/2,sure:true,size:1,...more});
+  if(T<5||m.length<40)return out;
+  const head=mean(m.slice(0,20)),first=m.findIndex((_,i)=>mean(m.slice(i,i+4))>1.2)/10,dull=head<(talk?.12:.45);
+  if(dull)add("open","开头",`前 2 秒几乎没动静，${first<0?"整条片子都没有一次大的变化":first>.25?`第一次大的变化要等到 ${at(first)} 秒`:"只有一小块在动"}`,0,2,{at:.5});
+  const secs=Array.from({length:Math.floor(m.length/10)},(_,i)=>mean(m.slice(i*10,i*10+10))),still=m.filter(v=>v<.35).length/m.length,top=most(secs),peak=secs.indexOf(top);
+  const same=!talk&&T>=7&&lens?.views?.length&&most(lens.views)/Math.min(...lens.views)<1.25,far="镜头远近一直没变过",small=!talk&&T>=7&&top<2.5;
+  if(small)add("small","整条片子",`动静最大的是第 ${peak} 秒，也只动了一小块。全片有 ${Math.round(still*100)}% 的时间几乎没变`+(same?"。"+far:""),peak,peak+1);
+  else if(same)add("far","镜头",far+"，东西从头到尾差不多大",0,T,{sure:top<8});
+  // One pause is a pause. Said only when most of the film is as quiet, and later for someone speaking.
+  const calm=still<.5?[]:spans(m.length,i=>m[i]<.35,1).map(([a,b])=>[a/10,Math.min(T,(b+1)/10),b>=m.length-2]).filter(([a,b])=>!(a<2&&dull)&&b-a>=(talk?7:2.9)).sort((p,q)=>q[1]-q[0]-p[1]+p[0]);
+  if(calm.length){const [a,b,end]=calm[0];add("flat","整个画面",`从 ${at(a)} 秒起，${at(b-a)} 秒几乎没有变化${end?"，一直到片尾":""}${calm.length>1?"。还有 "+calm.slice(1,4).map(c=>`${at(c[0])} 到 ${at(c[1])} 秒`).join("、"):""}`,a,b,{sure:b-a>3.5&&top<8,calm,...(end?{fix:"看清结果就收，片尾停一两秒够了，把 window.DURATION 改短。不用再添东西去填"}:{})})}
+  // Closing in on something tall and thin leaves both sides bare.
+  for(const shot of lens?.shots??[]){
+    const q={...shot,at:Math.max(0,shot.at)},f=Math.min(s.count-1,Math.round((q.at+.1)*s.fps)),ink=s.ink[f];if(q.at+.1>T||!ink)continue;
+    let n=0,bare=0;for(let k=0;k<ink.length;k++){const p=q.w<q.h?(k%s.cols+.5)/s.cols:((k/s.cols|0)+.5)/s.rows;if(Math.abs(p-.5)>Math.min(q.w,q.h)/2+.03){n++;bare+=ink[k]<1}}
+    if(n&&bare/n>.7)add("narrow",q.who,`${at(q.at)} 秒凑近看它，它只占画面${q.w<q.h?"宽":"高"}的 ${Math.round(Math.min(q.w,q.h)*100)}%，两边空着`,q.at,Math.min(T,q.at+.4));
+  }
+  return out;
+}

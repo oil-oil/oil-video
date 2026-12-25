@@ -89,10 +89,10 @@ Requires **Node.js**, **Chrome / Chromium**, **FFmpeg**, and **ffprobe** (plus *
 ## Core Capabilities
 
 1. **Motion that feels natural.** Elements ease smoothly with realistic acceleration instead of popping in or moving robotically.
-2. **Seamless match cuts.** An element from one shot carries directly into the next—no black gaps or jarring cuts.
+2. **Seamless match cuts.** An element from one shot carries directly into the next—no black gaps or jarring cuts. On the Infinite Whiteboard, the camera also pushes in on a detail, then pulls back to reveal the whole canvas.
 3. **A cursor that actually moves things.** Across cursor-driven styles like Infinite Whiteboard, macOS Style, and Piko, the cursor can grab and carry items away, flick them aside, or click and press them—and whatever it touches moves and reacts with it.
 4. **Synced to your voiceover (Pro).** Camera zooms, visuals, and subtitles arrive on the word, with line-by-line re-renders. Delete a sentence from the finished video and the subtitles, visuals, and sound after it move up to match.
-5. **Automatic video review.** Automatically catches and fixes tiny text, rushed captions, and mistimed audio before delivery—also works on existing videos.
+5. **Automatic video review.** Catches and fixes tiny text, rushed captions, and mistimed audio before delivery. It also points out weak openings and stretches where nothing happens. Works on existing videos too.
 
 Each shot starts with one real object or photo as the subject, with text and interface elements built around it. Finding photos, cutting them out onto transparent backgrounds, and recording their credits happen in one step, on both macOS and Windows. Cutouts can become stickers with a white border, torn-paper edge, single-color print, or soft lift. Video clips can be cut out automatically on macOS 14 or later.
 

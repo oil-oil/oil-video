@@ -10,6 +10,8 @@ const absolute = (...args) => {
 const excluded = /^(Mobile Documents|CloudStorage|iCloud Drive|Screen Studio Archive|Volumes|\.icloud|.*\.icloud)$/i;
 const checked = new Map();
 function inspect(path) {
+  // A path may arrive as /tmp/…. Only the two system names are translated; any other link is still refused below.
+  path = absolute(path);
   if (checked.has(path)) return checked.get(path);
   const parent = dirname(path);
   if (excluded.test(basename(path))) fail("Excluded path: " + path);

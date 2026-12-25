@@ -7,7 +7,7 @@ metadata:
   oil_video_extension: true
   style_id: "macos-desktop"
   base_skill: oil-video-v2
-  min_base_version: "9.7.0"
+  min_base_version: "9.8.0"
 ---
 
 # macOS 风格

@@ -114,7 +114,7 @@ async function inspect({request:r,primary,info,W,H,FPS,root}){
     mkdirSync(dirname(r.out),{recursive:true});
     const cols=Math.min(4,times.length);
     execFileSync("ffmpeg",["-v","error","-y","-f","image2pipe","-c:v","mjpeg","-i","pipe:0","-vf",
-      "scale=640:-2,tile="+cols+"x"+Math.ceil(times.length/cols)+":nb_frames="+times.length,"-frames:v","1",r.out],{input:Buffer.concat(frames)});
+      "scale=640:-2,format=rgb24,tpad=stop="+(cols*Math.ceil(times.length/cols)-times.length)+":color=white,tile="+cols+"x"+Math.ceil(times.length/cols),"-frames:v","1",r.out],{input:Buffer.concat(frames)});
     return {times};
   }
   const [start,end]=(r.range||"0.."+duration).split("..").map(Number);
@@ -217,7 +217,7 @@ function installTracker(captions){
   }
   function idOf(el,parent,cursor){
     if(!ids.has(el)){ids.set(el,ids.size);nodes.push(el);
-      items[ids.size-1]={name:describe(el,cursor),parent,cursor:!!cursor,text:false,tag:el.localName,caption:!!el.closest(captions),over:!!el.closest("[data-oil-overlay]")};}
+      items[ids.size-1]={name:describe(el,cursor),parent,cursor:!!cursor,text:false,tag:el.localName,caption:!!el.closest(captions),over:!!el.closest("[data-oil-overlay]"),made:!!el.closest("[data-oil-made]"),into:el.closest("[data-oil-into]")?.dataset.oilInto,talk:!!el.closest("[data-talk]")};}
     return ids.get(el);
   }
   const meet=(a,b)=>{const x=Math.max(a[0],b[0]),y=Math.max(a[1],b[1]);
@@ -303,7 +303,9 @@ function installTracker(captions){
         const hits=new Map();
         for(let i=0;i<49;i++){
           const x=v[0]+v[2]*(i%7+.5)/7,y=v[1]+v[3]*((i/7|0)+.5)/7;
-          for(const top of document.elementsFromPoint(x,y)){
+          // A tilted thing does not fill its box. A corner it never reaches is not covered by anyone.
+          const stack=document.elementsFromPoint(x,y);if(!stack.some(n=>n===el||el.contains(n)))continue;
+          for(const top of stack){
             if(el.contains(top)||top.contains(el))break;
             const row=live.get(ids.get(top));
             if(!row||!row[11]||row[6]<.6||items[ids.get(top)]?.cursor||top.closest("[data-oil-cursor]"))continue;

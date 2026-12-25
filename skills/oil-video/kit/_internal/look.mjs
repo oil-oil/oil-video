@@ -11,7 +11,7 @@ import {cpus} from "node:os";
 import {checkLanes,parallel} from "./check-pool.mjs";
 import {FONT_OPT} from "./cmp.mjs";
 import {readFilm} from "./look-film.mjs";
-import {findPixels,findRims,findTracks,findGround,findSound,turns,merge,KINDS} from "./look-find.mjs";
+import {findPixels,findRims,findTracks,findGround,findSound,findPace,turns,merge,KINDS} from "./look-find.mjs";
 import {soundPicture,soundReport} from "./look-sound.mjs";
 import {inspectSeams} from "./look-seams.mjs";
 
@@ -27,6 +27,7 @@ node kit/oil.mjs look <工程目录> --contacts    单查光标与字幕重叠�
   --fps 30          工程帧率，默认沿用上次帧率或 60
   --vo a.wav        原声，和 cues.json 一起混进小样
   --entry a.html    工程入口
+  --workers 1       同时开几个浏览器，电脑卡就写 1
   --fresh           整条重画，不沿用上次留下的片段
   --labels 甲,乙     对比片上的名字，例如 参考,复刻
   --max 8           最多出几张图
@@ -179,7 +180,7 @@ function choose(f,fps,count){
   if(f.kind==="jump"||f.kind==="back"||f.kind==="cut"){const n=f.box?3:4;return spread(at(f.at)-(n>3?2:1),at(f.at)+1,n);}
   if(f.kind==="sound")return b-a<6?spread(a-2,a+4,lead):spread(a-1,b+1,lead);
   if(f.kind==="rush")return [...spread(a-1,a+4,6),...spread(a+5,b+1,lead-6)];
-  if(f.kind==="still"||f.kind==="idle")return spread(a,b,4);
+  if(["still","idle","open","flat","small","far","narrow"].includes(f.kind))return spread(a,b,4);
   if(b-a<lead)return spread(a-2,a-3+lead,lead);
   return spread(a-2,b+2,lead);
 }
@@ -260,8 +261,16 @@ async function watch(video,proj,opts,dir,tag=""){
   if(read?.note)notes.push(read.note);
   if(readError)notes.push("屏上的字没有检查成。"+String(readError.message).slice(0,160));
   // The sound sheet already answers this for a film on its own.
+  const going=notes.some(n=>n.startsWith("声轨里有连续的"));
   if(heard?.heard)notes.splice(0,notes.length,...notes.filter(n=>!n.startsWith("声轨里有连续的")));
   if(!proj&&!info.audio)notes.push("这条片子没有声音。");
+  // Part of a film has no opening and no shape of its own.
+  if(map.start===0&&map.slow===1&&!opts.range){
+    const talk=!!opts.vo||!!proj&&["talk.json","assets/talk.json"].some(f=>existsSync(join(proj,f)))||!!track?.parts.some(p=>Object.values(p.items).some(i=>i.talk))||going&&!cues?.events?.length;
+    const pace=findPace(s,info,{talk,lens:track?.parts[0].lens});
+    for(const f of pace.filter(f=>f.kind==="flat"))for(let i=found.length;i--;)if(["still","idle"].includes(found[i].kind)&&f.calm.some(([a,b])=>found[i].start<b&&found[i].end>a))found.splice(i,1);
+    found.push(...pace);
+  }
   const list=merge(found),shown=list.slice(0,Number(opts.max));
   // Even a clean film has a fastest moment and joins worth one look.
   const usual=[];
@@ -303,6 +312,11 @@ function report(r){
   return L.join("\n");
 }
 
+// Every fault can be cured by moving less. Say so when that is what happened.
+function calmer(A,B){
+  const sum=r=>r.energy.reduce((a,b)=>a+b,0)/r.fps/r.duration,a=sum(A),b=sum(B);
+  return a>.05&&b<a*.85?`注意：改完整条片子静了 ${Math.round((1-b/a)*100)}%。先看是不是把有劲的动作改小、改慢了。是的话放回去，只补出毛病的那几帧。`:"";
+}
 // Same start, first at normal speed, then slow, so a change is felt and seen.
 async function compare(a,b,opts,dir,ra,rb){
   const A=ra||await watch(a,opts.projA,opts,join(dir,"before")),B=rb||await watch(b,opts.projB,opts,join(dir,"after"));
@@ -344,6 +358,7 @@ async function compare(a,b,opts,dir,ra,rb){
   const gone=A.findings.filter(f=>!same(f,B.findings)),kept=B.findings.filter(f=>same(f,A.findings)),added=B.findings.filter(f=>!same(f,A.findings));
   const L=["# 前后对比","",`改前 ${A.findings.length} 处可疑，改后 ${B.findings.length} 处。`,
     `- 不再报：${gone.map(label).join("；")||"无"}`,`- 还在：${kept.map(label).join("；")||"无"}`,`- 新出现：${added.map(label).join("；")||"无"}`,
+    ...(calmer(A,B)?[calmer(A,B)]:[]),
     "不再报不等于变好了。看下面的对照图，确认同一时刻真的顺了，也没有把动作改没。",
     `对比片：${video}`,...sheets.map(s=>"对照图："+s)];
   return {text:L.join("\n"),video,sheets,gone,kept,added,A,B};
@@ -355,6 +370,7 @@ async function current(proj,opts,dir){
   const now=join(dir,"now.mp4"),side=join(proj,"out/events.json"),keep=existsSync(side)?readFileSync(side):null,old=keep&&JSON.parse(keep).timeMap;
   const prior=json(join(dir,"events.json"))?.timeMap??old;
   const args=[proj,"--draft","--fps",opts.fps??(prior?.fpsNum&&prior?.fpsDen?prior.fpsNum+"/"+prior.fpsDen:"60"),"--out",now+".new.mp4","--entry",opts.entry];
+  if(opts.workers)args.push("--workers",opts.workers);
   if(opts.ratio)args.push("--ratio",opts.ratio);
   else if(prior?.stageWidth)args.push("--width",String(prior.stageWidth),"--height",String(prior.stageHeight));
   if(opts.range)args.push("--range",opts.range);else if(opts.fresh)args.push("--fresh");
@@ -384,13 +400,14 @@ async function current(proj,opts,dir){
 
 async function main(){
   const {values:o,positionals:p}=parseArgs({allowPositionals:true,options:{help:{type:"boolean",short:"h"},range:{type:"string"},at:{type:"string"},ratio:{type:"string"},vo:{type:"string"},style:{type:"string"},
-    contacts:{type:"boolean"},fps:{type:"string"},seams:{type:"boolean"},cursor:{type:"string"},entry:{type:"string",default:"index.html"},max:{type:"string",default:"8"},out:{type:"string"},json:{type:"boolean"},fresh:{type:"boolean"},name:{type:"string"},labels:{type:"string",default:"改前,改后"}}});
+    contacts:{type:"boolean"},fps:{type:"string"},workers:{type:"string"},seams:{type:"boolean"},cursor:{type:"string"},entry:{type:"string",default:"index.html"},max:{type:"string",default:"8"},out:{type:"string"},json:{type:"boolean"},fresh:{type:"boolean"},name:{type:"string"},labels:{type:"string",default:"改前,改后"}}});
   if(o.help||!p.length){console.log(USAGE);process.exitCode=p.length||o.help?0:1;return}
   const isFilm=f=>/\.(mp4|mov|m4v|webm)$/i.test(f);
   for(const f of p)if(!existsSync(f))throw Error("找不到 "+f);
   if(!(Number(o.max)>=1))throw Error("--max 至少为 1");
   const [x,y]=p.map(f=>resolve(f));
-  lanes=await checkLanes();
+  if(o.workers!==undefined&&!/^[1-8]$/.test(o.workers))throw Error("--workers 写 1 到 8");
+  lanes=Math.min(await checkLanes(),Number(o.workers??8));
   if(o.contacts){
     if(isFilm(x)||y)throw Error("--contacts 需要一个工程目录");
     const [start,end]=o.range?o.range.split("..").map(Number):[0];

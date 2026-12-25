@@ -48,7 +48,7 @@ node <SKILL>/kit/oil.mjs style learn-video <REF_VIDEO.mp4> \
   ```bash
   node <SKILL>/kit/oil.mjs analyze-ref <REF_VIDEO.mp4> --out <PROJ>/ref-analysis --fps 2.5
   ```
-- 起止时间、景别、动作、转场和声音落点写入 `shotlist.md`。先复刻最关键的几秒，用 `node kit/oil.mjs try "$PROJ" --range 2..5` 渲出来做同帧比对。
+- 起止时间、景别、动作、转场和声音落点写入 `shotlist.md`。先复刻最关键的几秒，用 `node kit/oil.mjs look "$PROJ" --range 2..5` 渲出来做同帧比对。
 
 ### 2. 复用底座原语对齐手感和规格
 - 无限画布抓手拖拽、彩色描边光标、荧光笔与便签调用 `OilKit.canvas`（`canvas-kit.js`）；离轴 3D 透视与连续运镜调用 `OilKit.camera`（导出加 `--dsf 2` 保证斜拍清晰）；原片没有配乐时省略 `music`，保留原声与静默。

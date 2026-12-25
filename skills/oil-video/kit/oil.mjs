@@ -54,8 +54,8 @@ if(sub){
   process.exit(child.status??1);
 }
 const usage = [
-  "试一段    node kit/oil.mjs try <PROJ> --range 2..5",
-  "          先看半尺寸、原帧率的小样。不写 --range 就看整条粗片，修改后原样再跑",
+  "看粗片    node kit/oil.mjs look <PROJ> [--range 2..5]",
+  "          渲出半尺寸、原帧率的粗片，列出可疑时刻。写 --range 只看那几秒，改完原样再跑",
   "排声音    node kit/oil.mjs cues <PROJ>",
   "          按节奏谱或画面里的点击、拖放等动作写好 cues.json，保留手写清单",
   "出成片    node kit/oil.mjs deliver <PROJ> [--ratio 16:9] [--vo <WAV> | --premix <audio>] [--workers 1..8] [--fresh]",
@@ -64,6 +64,18 @@ const usage = [
   "画幅 16:9 / 9:16 / 3:4 / 4:3 / 4:5 / 1:1，默认 16:9。原声路径相对当前工作目录。",
   "风格、素材、声音和逐项检查等其余命令见 references/troubleshooting.md。"
 ].join("\n");
+const options = [
+  "  --ratio 16:9        画幅，也可写 9:16 / 3:4 / 4:3 / 4:5 / 1:1，默认 16:9",
+  "  --vo <WAV>          原声，和音效混在一起",
+  "  --premix <audio>    自己混好的整条声音，不和 --vo 一起用",
+  "  --style <名字或目录>  风格，默认看工程用的是哪个",
+  "  --workers 1..8      同时开几个浏览器，电脑卡就写 1",
+  "  --fresh             整条重画，不沿用没变的片段"
+];
+const details = {
+  deliver:["node kit/oil.mjs deliver <PROJ>    出全尺寸成片、审片页和署名，上一版收进 versions/",...options].join("\n"),
+  draft:["node kit/oil.mjs draft <PROJ>      按出片的标准先查一遍，顺手留一条半尺寸的 out/draft.mp4。平时看粗片用 node kit/oil.mjs look <PROJ>",...options].join("\n")
+};
 const hints = {
   arguments:"核对命令、项目目录及画幅，运行 node kit/oil.mjs --help。",
   assets:"核对 assets.manifest.json 的本地文件、摘要和授权状态，修正后重新核验。",
@@ -107,10 +119,10 @@ async function main() {
     help:{type:"boolean",short:"h"},fresh:{type:"boolean"},...Object.fromEntries(["ratio","vo","premix","style","workers"]
       .map(name=>[name,{type:"string",multiple:true}]))
   }});
-  if (values.help || !positionals.length) return console.log(usage);
+  if (values.help || !positionals.length) return console.log(details[positionals[0]]??usage);
   const [action,dir] = positionals;
   command = action;
-  if (command==="check") throw Error("没有这一步了。分镜不用送审，直接 node kit/oil.mjs try <PROJ> 试关键的几秒");
+  if (command==="check") throw Error("没有这一步了。分镜不用送审，直接 node kit/oil.mjs look <PROJ> 看粗片");
   if (!["draft","deliver"].includes(command) || !dir || positionals.length!==2) throw Error(usage);
   for (const [name,v] of Object.entries(values)) if (name!=="fresh"&&(v.length!==1 || !v[0].trim())) throw Error("参数无效或重复 --"+name);
   const ratio = values.ratio?.[0]??"16:9";

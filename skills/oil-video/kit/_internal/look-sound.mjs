@@ -42,21 +42,25 @@ export function soundPicture({proj,film,hasAudio,cues,stem,used,events,vo,map,du
     o.db=o.muted||!sfx?null:cueGroups.loudest(sfx,o.t+from-.01,o.t+from+Math.max(.05,Math.min(o.kind==="sweep"?.35:.12,next-o.t)));
     o.talk=over(o.t);
     const near=turns.filter(m=>Math.abs(m.t-o.t)<=.35);
-    if(near.length)o.gap=o.t-near.reduce((a,b)=>Math.abs(b.t-o.t)<Math.abs(a.t-o.t)?b:a).t;
+    if(near.some(m=>m.from!==undefined&&o.t>=m.from-.045&&o.t<=m.t))o.gap=0;
+    else if(near.length)o.gap=o.t-near.reduce((a,b)=>Math.abs(b.t-o.t)<Math.abs(a.t-o.t)?b:a).t;
   }
   const heard=all.filter(o=>o.db!==null&&o.db>-65),top=heard.length?Math.max(...heard.map(o=>o.db)):null,body=heard.filter(o=>o.kind!=="tail");
   const wide=body.length?part(body.map(o=>o.db),.9)-part(body.map(o=>o.db),.1):0,flat=body.length>=6&&wide<6;
   // A film without a score has no named weights: whatever is nearly the loudest is heavy.
   const heavy=body.filter(o=>["hit","land"].includes(o.kind)||o.kind==="plain"&&o.db>top-4);
+  // Unscored taps in one quick run are heard as one gesture, not as several blows.
+  const run=new Map();body.forEach((o,i)=>{const p=body[i-1];run.set(o,p&&o.kind==="plain"&&p.kind==="plain"&&o.t-p.t<.35?run.get(p):o)});
+  const blows=[...new Map(heavy.map(o=>[run.get(o),o])).values()];
   const bad=[],say=(what,fix)=>bad.push({what,fix});
   if(lines.length&&!(cues?.events??[]).some(e=>e.weight))say("页面写了谱，声音还没照谱排","先跑 style cues");
   if(flat)say(`${body.length} 下里，响的和轻的只差 ${wide.toFixed(0)} 分贝，听着一样重`,"铺垫改成轻敲，每行只留一下重的");
   const gaps=body.slice(1).map((o,i)=>o.t-body[i].t).filter(g=>g>.03),mid=median(gaps);
   if(gaps.length>=7&&gaps.filter(g=>Math.abs(g-mid)<mid*.15).length>gaps.length*.7)say(`${gaps.length+1} 下里大多数都隔 ${mid.toFixed(2)} 秒，像节拍器`,"铺垫排密，重音前后留空");
   if(!flat){
-    const crowd=heavy.filter((o,i)=>i>=2&&o.t-heavy[i-2].t<2.5);
+    const crowd=blows.filter((o,i)=>i>=2&&o.t-blows[i-2].t<2.5);
     if(crowd.length)say(`重音太挤，${some(crowd.map(o=>o.t))}前后 2.5 秒里有三下以上`,"一行只留一个重音，其余降成轻敲");
-    const tight=heavy.filter(o=>{const n=body.find(x=>x.t>o.t+.03);return n&&n.t-o.t<.4});
+    const tight=blows.filter(o=>{const n=body.find(x=>x.t>o.t+.03&&run.get(x)!==run.get(o));return n&&n.t-o.t<.4});
     if(tight.length)say(`重音后没留空，${some(tight.map(o=>o.t))}之后不到 0.4 秒又响了`,"重音后至少写两格空，画面一起停");
   }
   const same=new Map();for(const l of lines)same.set(l.score,(same.get(l.score)??0)+1);

@@ -25,7 +25,7 @@ const path = [{t:0, x:120, y:240}, {t:1.5, target:button, rx:.8, click:true}]
 | 看清它 | `focus(主角,{t,until})` | 后面的图和卡片虚掉，单独的字不虚。后面太抢时才用 |
 | 扫过 | `graze([几样东西],{from,until})` | 光标经过谁，谁就被带动一点 |
 
-- 已有风格直接叫：白板 `paper.tow`（要写 `by`），Piko `F.tow`，macOS、iOS、Notion、复古 Windows `D.tow`。每套按自己的脾气动，不用另调。手会自己过去，不用再写路线。返回的 `land` 是落下那一秒，`sounds` 是配好的声音。
+- 已有风格直接叫：白板 `paper.tow`（要写 `by`），Piko `F.tow`，macOS、iOS、Notion、复古 Windows `D.tow`。每套按自己的脾气动，不用另调。手会自己过去，不用再写路线。返回的 `land` 是落下那一秒，`next` 是手能接下一件的那一秒，直接填进下一个 `t`，隔得远再加 0.3 秒，`again` 是这件东西完全停稳的那一秒，`sounds` 是配好的声音。同一件可以接着拖、点、甩，页面自己也能移动它。
 - 没用风格时先请一只光标：`const me = OilKit.acting.actor(document.body, {look:{variant:"macos"}})`，再 `me.tow(…)`，在 `renderAt(t)` 里 `me.render(t)`。`look` 也能给自己画的元素，尖放在它的 0,0。一起干活的写不同 `name`，要分清是谁时名字才有用，一只光标不写。
 - 软硬自己定得不对时写 `feel`：`soft` 会弯，`stiff` 不弯，`light` 晃得多，`heavy` 晃得少。
 - 拖着走的是一份拷贝，出发那一刻是什么样，路上就是什么样。底色要不透明。里面有视频就先换成截图。
@@ -36,7 +36,7 @@ const path = [{t:0, x:120, y:240}, {t:1.5, target:button, rx:.8, click:true}]
 - `do`：`scan` 扫过头再退回来，`glance` 走到一半回头看一眼。这两样要多占约半秒空闲，时间不够就照常走。
 - 都不写也有侧身、起步和咬住松开的手感，点和拖的位置不变。嫌动得多写 `act:"calm"`，要完全不动写 `act:false`：白板写在 `S.hand` 上，Piko `S.stage`，macOS 和复古 Windows `S.desktop`，Notion `S.page`。没用风格时自己请的光标，用 `actor` 才有。
 
-**分寸**：演示操作时别加心情，手稳才看得清。讲故事时一幕只演一处，演完停一拍。拖和甩要改变画面上的内容，光好看就别用。
+**分寸**：心情只在讲故事时用，一幕一处，演完停一拍。演示操作时不加，手稳才看得清。点、拖、甩不限次数，跟着事情走，每一下都要让画面上的内容真的变。东西自己动时，手就跟着看、让开或慢半拍追上，别演成手在拖。
 
 ## 指针、抓取与无限画布
 
