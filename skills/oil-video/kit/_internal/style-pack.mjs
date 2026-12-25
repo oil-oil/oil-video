@@ -125,7 +125,7 @@ export async function createPackage(path,input,v){
     writeFileSync(join(dir,"SKILL.md"),[
       "---","name: "+JSON.stringify(name),"description: "+JSON.stringify("用户指定「"+title+"」风格制作视频或比较方向时加载。"),
       "metadata:","  version: "+JSON.stringify(pack.version),"  oil_video_extension: true","  style_id: "+JSON.stringify(name),
-      "  base_skill: oil-video-v2",'  min_base_version: "9.10.0"',"---","",
+      "  base_skill: oil-video-v2",'  min_base_version: "9.11.0"',"---","",
       "# "+title,"","构思先用 --stage ideation，定稿后读 VIDEO_STYLE.md 和 style.tokens.json 。保留真实产品原貌。",
       "在 Oil Video 安装目录运行。STYLE 指向本包目录，PROJ 指向项目目录，RATIO 使用约定画幅。","",
       "```sh",'node kit/oil.mjs style apply-brief --style "$STYLE" --stage ideation',

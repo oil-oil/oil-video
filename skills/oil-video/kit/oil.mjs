@@ -122,7 +122,7 @@ async function main() {
   if (values.help || !positionals.length) return console.log(details[positionals[0]]??usage);
   const [action,dir] = positionals;
   command = action;
-  if (command==="check") throw Error("没有这一步了。分镜不用送审，直接 node kit/oil.mjs look <PROJ> 看粗片");
+  if (command==="check") throw Error("没有这一步了。脚本和分镜用 node kit/oil.mjs board <PROJ>，粗片用 node kit/oil.mjs look <PROJ>");
   if (!["draft","deliver"].includes(command) || !dir || positionals.length!==2) throw Error(usage);
   for (const [name,v] of Object.entries(values)) if (name!=="fresh"&&(v.length!==1 || !v[0].trim())) throw Error("参数无效或重复 --"+name);
   const ratio = values.ratio?.[0]??"16:9";

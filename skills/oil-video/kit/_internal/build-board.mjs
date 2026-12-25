@@ -141,9 +141,8 @@ export function buildBoard(project,out="board.html",{open="first",library=[],css
   const used=new Set([...data.all,...scenes.flatMap(s=>s.use.map(u=>u.id))]);
   // 抠图前的原照片、加效果前的那一张，用的是它们做出来的成品，不算没用上
   const step=new Set(listed.flatMap(i=>[i.cutOf,i.styledOf]).filter(Boolean)),source=i=>listed.some(l=>step.has(l.id)&&resolve(root,l.localPath??"")===resolve(root,i.file));
-  const wait="他没说要先看过，就接着做，不停下来等；说过要他确认的，等他回话再做。";
   return {ok:true,opened,page,...(why?{notOpened:why}:{}),
-    next:opened?"画布已经打开。用一句话告诉用户：看看画面和文案，想改就在上面改，点右上角复制，粘贴回来。"+wait:before&&!want?"网页已经更新，请用户刷新画布。"+wait:"画布没有弹出来，把 page 的路径给用户。"+wait,
+    next:opened?"画布已经打开。告诉用户：看看画面和口播，想改就在上面改，点右上角复制，粘贴回来。":before&&!want?"网页已经更新，请用户刷新画布。":"画布没有弹出来，把 page 的路径给用户。",
     ...(bare.length?{empty:`第 ${bare.join("、")} 幕画布上是空的，写上 use 或 see 再运行一次`}:{}),scenes:scenes.length,items:files_,unused:items.filter(i=>i.file&&!used.has(i.id)&&!source(i)).map(i=>i.id),missing:scenes.flatMap((s,n)=>s.need.map(x=>`第 ${n+1} 幕：${x}`)),noFile:lost,unreadable};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){

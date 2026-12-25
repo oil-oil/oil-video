@@ -44,6 +44,8 @@ Pro 版会自己留意新版：平时跑命令时在后台查一次版本号，�
 
 从 [SKILL.md](SKILL.md) 开始。看粗片、试一段、检查成片都用 `look`，`cues` 排声音，`deliver` 出成片。
 
+做新片时，AI 会停两次等你：先看脚本和分镜，再看带声粗片。想让它一口气做完，就说“全自动”，脚本和分镜照样给你，由另一个没看过前文的 AI 替你看这两次。
+
 每个画幅各用一个项目目录。专项调试见[底层命令](references/troubleshooting.md)。风格包与参考片学习见[风格协议](references/style-spec.md)和[学习流程](references/replication.md)。
 
 开发回归只在源码仓库根运行 `node tests/run-all.mjs`。单独核对某个安装目录时运行 `node tests/test-kit.mjs`，并将 `OIL_VIDEO_SKILL_DIR` 设为待测安装目录。发行包不包含测试脚本或开发夹具。

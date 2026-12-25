@@ -7,7 +7,7 @@ metadata:
   oil_video_extension: true
   style_id: "ios-mobile"
   base_skill: oil-video-v2
-  min_base_version: "9.10.0"
+  min_base_version: "9.11.0"
 ---
 
 # iOS 风格
@@ -18,7 +18,7 @@ metadata:
 
 先看 [scenes.jpg](scenes.jpg) 里六种拽法，再读 [VIDEO_STYLE.md](VIDEO_STYLE.md)，然后想画面。动作看 [signature.mp4](signature.mp4)。颜色与尺寸的确切数值在 [style.tokens.json](style.tokens.json)。真实产品保持原貌。
 
-在 Oil Video 安装目录运行。STYLE 指向本包目录，PROJ 指向项目目录，RATIO 使用约定画幅。先套用风格，按说明把整片做完，再出片、检查，按发现的问题改。
+在 Oil Video 安装目录运行。STYLE 指向本包目录，PROJ 指向项目目录，RATIO 使用约定画幅。先套用风格，草图和动画都按说明做，什么时候给人看、什么时候出片，按 Oil Video 主流程。
 
 ```sh
 node kit/oil.mjs style use "$PROJ" --style "$STYLE"

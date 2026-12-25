@@ -7,7 +7,7 @@ metadata:
   oil_video_extension: true
   style_id: "freeform-canvas"
   base_skill: oil-video-v2
-  min_base_version: "9.10.0"
+  min_base_version: "9.11.0"
 ---
 
 # 无边白板
@@ -16,7 +16,7 @@ metadata:
 
 先读 [VIDEO_STYLE.md](VIDEO_STYLE.md)，再看 [steps.jpg](steps.jpg) 的排布和 `signature.mp4` 的手感，别照抄它们的开头。参考数值在 [style.tokens.json](style.tokens.json)。真实产品保持原貌。
 
-在 Oil Video 安装目录运行。STYLE 指向本包目录，PROJ 指向项目目录，RATIO 使用约定画幅。先套用风格，按说明把整片做完，再出片、检查，按发现的问题改。
+在 Oil Video 安装目录运行。STYLE 指向本包目录，PROJ 指向项目目录，RATIO 使用约定画幅。先套用风格，草图和动画都按说明做，什么时候给人看、什么时候出片，按 Oil Video 主流程。
 
 ```sh
 node kit/oil.mjs style use "$PROJ" --style "$STYLE"

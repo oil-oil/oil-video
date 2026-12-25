@@ -63,4 +63,4 @@ node <SKILL>/kit/oil.mjs style learn-video <REF_VIDEO.mp4> \
 ```bash
 node <SKILL>/kit/oil.mjs look <REF_VIDEO.mp4> <PROJ>/out/final.mp4 --labels "参考,复刻" --out <PROJ>/out/look-ref
 ```
-- 逐格核对 `out/look-ref/` 里的对照图和 `compare.mp4`，按 [review-and-collab.md](review-and-collab.md) 请人看过、改过一轮，重新核对该版交付生成的 `review.html`。
+- 逐格核对 `out/look-ref/` 里的对照图和 `compare.mp4`，粗片照[主流程](../SKILL.md)给人看过、改过，再核对该版交付生成的 `review.html`。
