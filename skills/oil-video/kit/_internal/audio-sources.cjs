@@ -127,11 +127,19 @@ function sources(root,n){
     pitchRate<.5||pitchRate>2||inSec<0||fadeIn<0||fadeOut<0||at<0||at*SR>=n||
     (outSec!=null&&(!Number.isFinite(outSec)||outSec<=inSec))||db>36||
     (!music&&!['action','ambience'].includes(e.role??'action')))throw Error('Invalid sample parameters');
-  const key=JSON.stringify([file,pitchRate]);
+  // A few recordings carry a rumble under the part worth hearing, or a sting over it. The catalog says where to cut. lowCut:false plays them raw.
+  const cut=!music&&e.lowCut!==false&&c?.lowCutHz||0,key=JSON.stringify([file,pitchRate,cut]);
   if(!cache.has(key)){
    const sha256=hash(file);
    if(c&&c.sha256!==sha256)throw Error('Catalog hash mismatch '+c.id);
-   cache.set(key,{sha256,pcm:decode(file,2,pitchRate)});
+   const pcm=decode(file,2,pitchRate);
+   if(cut){
+    const most=l=>{let m=1e-9;for(const v of l)m=Math.max(m,Math.abs(v));return m},was=most(pcm),shape=require('./foley.cjs').pass;
+    for(const side of [0,1]){const x=new Float32Array(pcm.length/2);for(let i=0;i<x.length;i++)x[i]=pcm[2*i+side];shape(x,cut,true);if(c.highCutHz)shape(x,c.highCutHz,false);for(let i=0;i<x.length;i++)pcm[2*i+side]=x[i]}
+    // What was taken out may be made up for, but never past the peak it came with.
+    const k=Math.min(10**((c.trimDb??0)/20),was/most(pcm));for(let i=0;i<pcm.length;i++)pcm[i]*=k;
+   }
+   cache.set(key,{sha256,pcm});
   }
   const {sha256,pcm}=cache.get(key);
   const leadSec=music?0:e.leadSec??0;

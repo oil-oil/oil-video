@@ -81,6 +81,7 @@ window.__oilCanvasCoverage = t => visibleLabelsAt(t).map(item => ({
   - 环境纹理底噪（3 条，`role: "ambience"`）：`room-tone`、`light-rain`、`cassette-hiss`（支持 `loop: true`、`duration`、`fadeIn`、`fadeOut`，循环接缝 ≤20ms 交叉淡变）。
   - 实录可设 `inSec`、`outSec`、`db`、`pan`、`pitchRate` 和 `role`。秒数按原录音计。包里只留了常用的一段，取别处会报错并给出原录音地址。`leadSec` 默认 `0`，正值用于提前起播。
 - `events[].type`（合成拟音）
+  - 自带的声音已经去掉低沉的“咚”。要更重，就在它前面多留一段静，别加低音。看片时报“偏低沉”，换成 `tape-switch`、`page-turn` 这类，自己的音频先切掉 250 赫兹以下，但留住 300 到 1000 的身体，不然会刺耳。要用录音原来的样子，写 `lowCut:false`；
   - Studio Foley 支持 `silk-shift`、`soft-glide`、`pen-stroke`、`brush-sweep`、`pointer-click`、`card-lift`、`card-drop`、`ui-pop`。
   - 其他备用音色有 `click`、`tap`、`tick`、`bump`、`sheet`、`glide`、`pop`、`lock`、`kick`、`shutter`、`whoosh`、`subdrop`、`resolve`、`ratchet`；严禁拿合成器拼凑背景音乐。
 - `music`（可选配乐）：`{ file | track, mode?: "continuous"|"excerpt", loop?: boolean, inSec, outSec, at?, endSec?, db, fadeIn, fadeOut, normalize?: boolean, autoImpactDuck?: boolean, sections?: [{ from, to, db, lpfHz? }], duckMode?: "phrase"|"continuous", duckDb?: -9, drops?: [[startSec, endSec, dropDb?]] }`（自带 M/S 单声道保护与省略 `fadeOut` 自动余弦淡出）。

@@ -24,7 +24,7 @@ OilStyle.define({
   },
   parts:{
     // 壁纸、菜单栏、托盘与窗口层。tone 跟着壁纸明暗走。
-    desktop({K,clamp,lerp,ramp,css,make,glass},host=document.body,{wallpaper="/__kit__/wallpapers/silk-tahoe.jpg",tone="light",app=K.language.say("文件","Files"),menus,time="9:41",dock,open=[],act}={}){
+    desktop({K,clamp,lerp,ramp,css,make,glass},host=document.body,{wallpaper="/__kit__/wallpapers/silk-tahoe.jpg",tone="light",app=K.language.say("文件","Files"),menus,time="9:41",dock,open=[],act,cursor:dye}={}){
       const W=innerWidth,H=innerHeight,V=H>W,u=V?W/1080:Math.min(W/1920,H/1080),dark=tone==="dark";
       const el=make(host,{position:"absolute",inset:0,overflow:"hidden",background:dark?"#0b1018":"#dfe8f3",color:dark?"#f3f6fb":"#10161f",
         fontFamily:'-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC",sans-serif',fontSize:28*u+"px"});
@@ -37,7 +37,7 @@ OilStyle.define({
       css(tray.el.firstChild,glass(dark));tray.setActive(open);
       const top=47*u,foot=icon+62*u;
       const windows=new Map(),layers=[],focus=[],points=[],holds=[],frames=[],bounces=[],taps=[],closes=[],says=[];let hideAt=Infinity;
-      const cursor=K.canvas.createOSCursor(el,{size:58*u,zIndex:90,burstTheme:tone,flex:{lean:19,stretch:.6}});
+      const cursor=K.canvas.createOSCursor(el,{size:58*u,zIndex:90,burstTheme:tone,color:dye,flex:{lean:19,stretch:.6}});
       let path=null;
       // Map a w×h pane onto any four corners.
       function warp(w,h,[a,b,c,d]){
@@ -112,7 +112,7 @@ OilStyle.define({
         // 叼走、甩开、点一下、扫过：D.tow(元素,{t,to})、D.toss、D.poke、D.graze。to 写坐标，或者写它要落进的那个元素
         const hold=h=>holds.push({get a(){return h.t-.02},get b(){return h.until+.02},at:q=>h.to(clamp(q,h.t,h.until)),mode:"arrow"});
         const say=b=>{path=null;const go=(t,more)=>({t,target:()=>b.to(t),rx:.5,ry:.5,...more});if(b.grab){hold(b);says.push(()=>[go(b.t-.04,{do:"grab"}),{...go(b.until+.03),target:()=>b.to(b.until),mood:b.mood,do:"grab"}])}else says.push(()=>[go(b.t,{click:!!b.press,mood:b.mood,do:b.do})])};
-        const V4=K.acting.verbs({layer:over,box:(n,t)=>D.at(n,t),u,at:q=>{const h=holds.find(h=>q>=h.a&&q<=h.b);if(h)return h.at(q);const p=cursor.where?.(q);return p},say,each:f=>frames.push(f)});
+        const V4=K.acting.verbs({outside:([x,y])=>x<0||y<0||x>innerWidth||y>innerHeight,edge:true,layer:over,box:(n,t)=>D.at(n,t),u,at:q=>{const h=holds.find(h=>q>=h.a&&q<=h.b);if(h)return h.at(q);const p=cursor.where?.(q);return p},say,each:f=>frames.push(f)});
         Object.assign(D,V4,{tow(what,o){
           if(typeof what!=="string"&&![...windows.values()].some(w=>w.el===what))return V4.tow(what,o);
           // 整扇窗：抓着标题栏走，上沿跟手，下沿慢半拍

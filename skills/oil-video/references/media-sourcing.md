@@ -24,13 +24,13 @@
 node kit/oil.mjs stock search --kind image --query "mechanical keyboard" --limit 12 --sheet 候选.jpg
 ```
 
-打开候选图照着编号挑。用一两个常见的英文词，图库忙时它自己会放慢再试。换两次词还没有合适的就别找了，换一样东西，或者自己拼。
+打开候选图照着编号挑。用一两个常见的英文词，一次搜一个词，同时开几个它会自己排队，图库忙时也会自己放慢再试。换两次词还没有合适的就别找了，换一样东西，或者自己拼。
 
 ```sh
 node kit/oil.mjs stock take "$PROJ" --sheet 候选.jpg --no 3 --as keyboard --name 键盘   # 下载、抠好、登记署名，得到 assets/keyboard.png
 ```
 
-加 `--look outline` 直接做成贴图，加 `--whole` 整张都要，存成 `assets/名字-photo.jpg`，以回执里的 `file` 为准，里面有认得出的人加 `--person`。
+加 `--look outline` 直接做成贴图，加 `--whole` 整张都要，存成 `assets/名字-photo`，后缀跟着原图，以回执里的 `file` 为准，里面有认得出的人加 `--person`。
 
 自己手上的照片和视频，用 `cutout` 抠：
 

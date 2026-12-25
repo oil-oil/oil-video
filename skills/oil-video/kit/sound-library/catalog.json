@@ -124,7 +124,10 @@
       "rawPeak": 0.630203,
       "startsAtSec": 0.0,
       "sourceSha256": "8f328a57d510ba097f3486608a29ec0d0db485a1cc99f750a3b5dedb1e4cc990",
-      "edit": "截取原预览 0.00–0.70 秒，没有重新压缩"
+      "edit": "截取原预览 0.00–0.70 秒，没有重新压缩",
+      "lowCutHz": 200,
+      "highCutHz": 2400,
+      "trimDb": 5.5
     },
     {
       "id": "paper-rip",
@@ -163,7 +166,10 @@
         -14
       ],
       "surfaceHint": "仅用于对应实体材质或可见物理动作，不建议用于轻量 UI 操作",
-      "rawPeak": 0.227747
+      "rawPeak": 0.227747,
+      "lowCutHz": 300,
+      "highCutHz": 3200,
+      "trimDb": 4
     },
     {
       "id": "camera-shutter",
@@ -253,7 +259,9 @@
       "rawPeak": 0.644464,
       "startsAtSec": 0.0,
       "sourceSha256": "5552ae514d7c3ea5b41dae3253e97772133a6a02ca3092d7150c85d1d3236540",
-      "edit": "截取原预览 0.00–0.81 秒，没有重新压缩"
+      "edit": "截取原预览 0.00–0.81 秒，没有重新压缩",
+      "lowCutHz": 230,
+      "trimDb": 1
     },
     {
       "id": "enter-key",
@@ -300,7 +308,10 @@
       "rawPeak": 0.571253,
       "startsAtSec": 1.1769791666666667,
       "sourceSha256": "ca7ca05f56674199260f75be4b1e9077f4c8becb852e14f15b25d7b83817b8b4",
-      "edit": "截取原预览 1.18–1.87 秒，没有重新压缩"
+      "edit": "截取原预览 1.18–1.87 秒，没有重新压缩",
+      "lowCutHz": 230,
+      "highCutHz": 2600,
+      "trimDb": 6.5
     },
     {
       "id": "page-turn",
@@ -345,7 +356,9 @@
       "rawPeak": 0.706634,
       "startsAtSec": 0.0,
       "sourceSha256": "4c91ff3e40e96b3ad5220c0fea9f63898f481e784b665cbf1ebb82e987703827",
-      "edit": "截取原预览 0.00–2.14 秒，没有重新压缩"
+      "edit": "截取原预览 0.00–2.14 秒，没有重新压缩",
+      "lowCutHz": 270,
+      "trimDb": 1
     },
     {
       "id": "glass-clink",
@@ -473,7 +486,10 @@
       ],
       "fadeIn": 0.001,
       "fadeOut": 0.009,
-      "rawPeak": 0.114506
+      "rawPeak": 0.114506,
+      "lowCutHz": 180,
+      "highCutHz": 3000,
+      "trimDb": 1.5
     },
     {
       "id": "air-swish",
@@ -517,7 +533,8 @@
       ],
       "fadeIn": 0.004,
       "fadeOut": 0.009,
-      "rawPeak": 0.971905
+      "rawPeak": 0.971905,
+      "lowCutHz": 260
     },
     {
       "id": "metal-scrape",
@@ -865,7 +882,10 @@
       "rawPeak": 0.715638,
       "startsAtSec": 0.0,
       "sourceSha256": "d5fb42bc6653db4fbe5d6b8d2398369fb4827ef03f6d87f62744a5643b9584f2",
-      "edit": "截取原预览 0.00–1.20 秒，没有重新压缩"
+      "edit": "截取原预览 0.00–1.20 秒，没有重新压缩",
+      "lowCutHz": 200,
+      "highCutHz": 4200,
+      "trimDb": 3
     },
     {
       "id": "door-thud",

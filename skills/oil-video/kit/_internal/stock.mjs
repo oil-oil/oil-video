@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {execFileSync} from "./run.cjs";
@@ -51,7 +52,28 @@ function http(s){
  return u;
 }
 const query=(base,params)=>base+'?'+new URLSearchParams(params);
-async function request(url,headers={},timeout=12000){
+// 几个窗口同时问维基会被它拉黑十来分钟。所以在这台电脑上排队，一次只问一个；它说要歇，大家都歇
+const line=path.join(os.tmpdir(),'oil-video-stock-line'),rest=line+'-rest';
+async function inLine(work){
+ const left=()=>{try{return (Number(fs.readFileSync(rest,'utf8'))-Date.now())/1000}catch{return 0}};
+ let told,odd=0;
+ for(;;){
+  if(left()>15)throw Error('图库要歇一会儿，还有 '+Math.ceil(left()/60)+' 分钟。先用别的图，或换一个图库');
+  try{fs.mkdirSync(line);break}catch(e){
+   // Windows 上刚删的文件夹还没走干净，再建会报没有权限，等一下就好。一直这样才是真的没有权限
+   if(e.code!=='EEXIST'&&!(['EPERM','EACCES','EBUSY'].includes(e.code)&&++odd<20))throw e;
+   // 上一个没走完就断了的，不等它
+   try{if(Date.now()-fs.statSync(line).mtimeMs>45000){const old=line+'-'+process.pid;fs.renameSync(line,old);fs.rmdirSync(old)}}catch{}
+   if(!told){told=true;console.error('前面还有一个在搜，排队')}
+   await wait(250);
+  }
+ }
+ try{return await work()}
+ catch(e){if(/HTTP 429/.test(e.message)&&e.after>15)fs.writeFileSync(rest,String(Date.now()+Math.min(e.after,1800)*1000));throw e}
+ finally{await wait(200);try{fs.rmdirSync(line)}catch{}}
+}
+const request=(url,...more)=>/(^|\.)wikimedia\.org$/.test(http(url).hostname)?inLine(()=>ask(url,...more)):ask(url,...more);
+async function ask(url,headers={},timeout=12000){
  const r=await fetch(http(url),{headers:{'User-Agent':'OilVideo/4.0 (local stock media CLI)',...headers},signal:AbortSignal.timeout(timeout)});
  if(!r.ok){await r.body?.cancel();throw Object.assign(Error('HTTP '+r.status),{after:+r.headers.get('retry-after')||0})}
  return r;
@@ -66,7 +88,7 @@ async function patient(url){
    if(!/too-busy|ratelimited|maxlag/.test(data.error?.code??''))return data;
    busy=data.error.code;
   }catch(e){if(!/HTTP (429|5\d\d)|timeout/i.test(e.message))throw e;busy=e.message;pause=e.after||pause}
-  if(i>=2||!(pause<=15))throw Error(busy+'，图库忙，过几分钟再搜，或换一个图库');
+  if(i>=2||!(pause<=15))throw Error(busy+'，图库忙，'+(pause>15?'它说等 '+Math.ceil(pause/60)+' 分钟':'过几分钟')+'再搜，或换一个图库');
   console.error('图库忙，等 '+pause+' 秒再试');await wait(pause*1000);
  }
 }

@@ -17,7 +17,7 @@ const TONES={
   // Wooden bar and felt mallet. Paper, whiteboard, print.
   mallet:{centre:69,room:.12,body:.7,trim:0,ring:1.5,note(t,f){
     const p=TAU*f*t;
-    return (Math.sin(p)*Math.exp(-6.5*t)+.3*Math.sin(3.93*p)*Math.exp(-30*t)+.2*Math.sin(TAU*190*t)*Math.exp(-55*t))*Math.min(1,t/.003);
+    return (Math.sin(p)*Math.exp(-6.5*t)+.3*Math.sin(3.93*p)*Math.exp(-30*t)+.14*Math.sin(TAU*760*t)*Math.exp(-70*t))*Math.min(1,t/.003);
   }},
   // Rounded square wave, short and dry. Old computers.
   chip:{centre:72,room:.03,body:0,trim:-3,ring:1,short:true,note(t,f,length){
@@ -100,8 +100,8 @@ function plan(event,{duration,fps,key,tone,local}){
 
 // Spread the closing chord: one low root, the rest above the voice's muddy range.
 function voicing({chord,top}){
-  const root=chord[0],low=43+mod(root-43);
-  const mids=[...new Set([...chord,...chord.map(n=>n+12)].map(n=>55+mod(n-55)+(n>11?12:0)))].filter(n=>n<=Math.max(76,top)).sort((a,b)=>a-b);
+  const root=chord[0],low=55+mod(root-55);
+  const mids=[...new Set([...chord,...chord.map(n=>n+12)].map(n=>60+mod(n-60)+(n>11?12:0)))].filter(n=>n<=Math.max(76,top)).sort((a,b)=>a-b);
   return [low,...mids.slice(0,5)];
 }
 
@@ -138,7 +138,8 @@ function render(g,{light=false,length:total}){
   // Higher notes seem louder at the same level, so a climb eases off slightly as it goes.
   const even=n=>2**((TONES[g.tone].centre-n)*.35/12);
   const tone=TONES[g.tone],tuned=n=>hz(n+g.cents/100),tonal=[new Float32Array(total),new Float32Array(total)],body=[new Float32Array(total),new Float32Array(total)];
-  const thump=t=>Math.sin(TAU*(48*t+75*(1-Math.exp(-32*t))/32))*Math.exp(-12*t)*Math.min(1,t/.003);
+  // No drum under the notes. A felt contact in the middle of the range gives them something to land on.
+  const thump=t=>.42*require("./foley.cjs").contact(t);
   g.at.forEach((t,i)=>{
     const next=g.at[i+1]??g.land??t+.5,resting=g.land==null&&i===g.at.length-1;
     const length=tone.short?Math.min(.12,.75*(next-t)):resting?Math.min(1.1,tone.ring):Math.max(.16,Math.min(light ? .32:.6,1.7*(next-t)));
@@ -280,4 +281,4 @@ function integrated(x){
   const loud=e.filter(v=>-.691+10*Math.log10(v)>-70),gate=db(loud)-10;
   return db(loud.filter(v=>-.691+10*Math.log10(v)>gate));
 }
-module.exports={loudest,loudness,integrated,TONES,SHAPES,plan,render,mix,clock,onGrid,tune};
+module.exports={heardEnergy,loudest,loudness,integrated,TONES,SHAPES,plan,render,mix,clock,onGrid,tune};

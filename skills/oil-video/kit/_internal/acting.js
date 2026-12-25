@@ -102,6 +102,9 @@
   // space says where things are, so every style shares the same four verbs:
   // layer: the element travelling copies are drawn in. box(node,q): its {x,y,w,h} there. hand([x,y],q): that point as the pointer sees it.
   // at(q,by): where the pointer is. say(beat,by): send it somewhere. each(fn): run every frame. u: one design pixel.
+  // zoom(q): how much nearer the camera is than usual, so a throw is as quick to the eye up close.
+  // outside([x,y],q): is that point out of the picture. Whatever is towed in from there is already on its way.
+  // edge: hold things by their edge, where the pointer covers no words.
   // snap: nudges move by whole steps of this size. own(tools): a style's own way to tow, toss or poke, by the same names.
   function verbs(space){
     const {layer,say,each}=space,hand=space.hand??(p=>p),u=()=>typeof space.u==="function"?space.u():space.u??1;
@@ -164,13 +167,13 @@
         // The page may still be moving it. Remember only what has not changed.
         const h=stand(el,t,trip);if(memo&&Math.abs(memo.h.x-h.x)+Math.abs(memo.h.y-h.y)+Math.abs(memo.h.w-h.w)+Math.abs(memo.h.h-h.h)<.02)return memo;
         rows=undefined;const A=from?{...h,x:from[0],y:from[1]}:h,B=into?box(into,t):to?{...h,x:to[0],y:to[1]}:h,d=Math.hypot(B.x-A.x,B.y-A.y),m=weigh(h,feel),bend=feel==="soft"||feel!=="stiff"&&feel!=="heavy"&&h.w/h.h>3.2;
-        const D=dur??clamp(.42+d/u()/2700+.16*m,.5,1.2),lead=B.x>A.x+1?1:0,wait=lerp(.1,.18,m),dir=[(B.x-A.x)/(d||1),(B.y-A.y)/(d||1)];
-        const k=q=>flow(seg(q,t+wait,D-wait)),path=q=>{const e=k(q),tug=bump(q,t,wait*2)*Math.min(22*u(),d*.05);return [lerp(A.x,B.x,e)+dir[0]*tug,lerp(A.y,B.y,e)+dir[1]*tug-Math.sin(Math.PI*e)*Math.min(46*u(),d*.06)]};
-        const scale=q=>lerp(1,B.w/A.w,bend?0:k(q)),grip=bite?[lead?1-bite[0]:bite[0],bite[1]]:bend?[lead?1-Math.min(.06,30*u()/h.w):Math.min(.06,30*u()/h.w),.62]:[lead?.7:.3,Math.min(.4,60*u()/h.h)];
-        const g={h,A,B,d,m,bend,D,lead,path,scale,grip,k,land:t+D,ratio:h.w/(el.offsetWidth||1)};if(measured(el)&&h.w)memo=g;return g};
+        const D=dur??clamp(.42+d/u()/2700+.16*m,.5,1.2),lead=B.x>A.x+1?1:0,flying=!!from&&!!space.outside?.([A.x+A.w/2,A.y+A.h/2],t),wait=flying?0:lerp(.1,.18,m),dir=[(B.x-A.x)/(d||1),(B.y-A.y)/(d||1)];
+        const k=flying?q=>(flow(lerp(.24,1,seg(q,t,D)))-flow(.24))/(1-flow(.24)):q=>flow(seg(q,t+wait,D-wait)),path=q=>{const e=k(q),tug=flying?0:bump(q,t,wait*2)*Math.min(22*u(),d*.05);return [lerp(A.x,B.x,e)+dir[0]*tug,lerp(A.y,B.y,e)+dir[1]*tug-Math.sin(Math.PI*e)*Math.min(46*u(),d*.06)]};
+        const scale=q=>lerp(1,B.w/A.w,bend?0:k(q)),hem=bite??(space.edge&&bend?[Math.min(.06,30*u()/h.w),.9]:null),grip=hem?[lead?1-hem[0]:hem[0],hem[1]]:space.edge?[1-Math.min(.08,16*u()/h.w),Math.min(.4,60*u()/h.h)]:bend?[lead?1-Math.min(.06,30*u()/h.w):Math.min(.06,30*u()/h.w),.62]:[lead?.7:.3,Math.min(.4,60*u()/h.h)];
+        const g={h,A,B,d,m,bend,D,lead,path,scale,grip,hem,k,land:t+D,ratio:h.w/(el.offsetWidth||1)};if(measured(el)&&h.w)memo=g;return g};
       const held=q=>{const g=G(),r=clamp(q,t,g.land),p=g.path(r),s=g.scale(r);
         // Held by its lower edge, the grip turns with the end it bites, so tip and strip never part.
-        if(bite&&g.bend){const c=curve(g,r),[a,b]=g.lead?[c[N-2],c[N-1]]:[c[0],c[1]],w=Math.atan2(b[1]-a[1],b[0]-a[0]),o=g.lead?b:a,X=(g.lead?-1:1)*bite[0]*g.h.w,Y=(bite[1]-.5)*g.h.h;return [o[0]+X*Math.cos(w)-Y*Math.sin(w),o[1]+X*Math.sin(w)+Y*Math.cos(w)]}
+        if(g.hem&&g.bend){const c=curve(g,r),[a,b]=g.lead?[c[N-2],c[N-1]]:[c[0],c[1]],w=Math.atan2(b[1]-a[1],b[0]-a[0]),o=g.lead?b:a,X=(g.lead?-1:1)*g.hem[0]*g.h.w,Y=(g.hem[1]-.5)*g.h.h;return [o[0]+X*Math.cos(w)-Y*Math.sin(w),o[1]+X*Math.sin(w)+Y*Math.cos(w)]}
         const T=g.h.turn??0,W=g.h.w*s,H=g.h.h*s,X=W*(g.grip[0]-.5),Y=H*(g.grip[1]-.5);
         return T?[p[0]+W/2+X*Math.cos(T)-Y*Math.sin(T),p[1]+H/2+X*Math.sin(T)+Y*Math.cos(T)]:[p[0]+W*g.grip[0],p[1]+H*g.grip[1]]};
       // Rope in fixed 240 Hz steps from the moment it is picked up, whatever frame is asked for first.
@@ -229,7 +232,7 @@
     // Take it by a corner, wind up, let go. It spins away. What lay under it stays.
     function toss(el,{t=0,dir=-1,by,mood}={}){
       need(el,"toss");let memo,art;const key={},trip={t,by:()=>[0,0],over:()=>t+1};book(el).trips.push(trip);const G=()=>{const b=stand(el,t,trip);if(memo&&Math.abs(memo.b.x-b.x)+Math.abs(memo.b.y-b.y)+Math.abs(memo.b.w-b.w)<.02)return memo;const g={b,m:weigh(b),ratio:b.w/(el.offsetWidth||1)};if(measured(el)&&b.w)memo=g;return g},wind=.17;
-      const pose=(g,q)=>{const a=seg(q,t,wind)**2.2,s=Math.max(0,q-t-wind),k=clamp(g.b.w/1300,.35*u(),u()),v=lerp(1.15,.9,g.m);return {x:dir*(a*520*k+s*3900*u()*v),y:-a*90*k-s*520*u()+s*s*900*u(),r:dir*(a*9+s*lerp(120,46,g.m)),s}};
+      const near=()=>Math.max(1,space.zoom?.(t)??1),pose=(g,q)=>{const Z=near(),a=seg(q,t,wind)**2.2,s=Math.max(0,q-t-wind),k=clamp(g.b.w/1300,.35*u(),u()),v=lerp(1.15,.9,g.m);return {x:dir*(a*520*k+s*3900*u()*v)/Z,y:(-a*90*k-s*520*u()+s*s*900*u())/Z,r:dir*(a*9+s*lerp(120,46,g.m)),s}};
       // Something stuck on at a slant leaves at that slant. A spot on it, as it lies.
       const lies=(g,x,y)=>{const T=g.b.turn??0,X=x-g.b.w/2,Y=y-g.b.h/2;return T?[g.b.x+g.b.w/2+X*Math.cos(T)-Y*Math.sin(T),g.b.y+g.b.h/2+X*Math.sin(T)+Y*Math.cos(T)]:[g.b.x+x,g.b.y+y]};
       const held=q=>{const g=G(),p=pose(g,clamp(q,t,t+wind)),s=lies(g,g.b.w*(dir<0?.86:.14),Math.min(g.b.h*.2,140*u()));return [s[0]+p.x,s[1]+p.y]};

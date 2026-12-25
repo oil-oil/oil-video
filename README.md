@@ -24,10 +24,10 @@ Name any style below in your prompt to apply its visual look and motion—or lea
 
 ### 1. Infinite Whiteboard (`freeform-canvas`)
 
-Photos, torn notes, audio strips, filmstrips, and sticky notes placed on a clean white canvas in their own native forms, building up as the story unfolds. For explainers and product demos.
+Photos, torn notes, and sticky notes on one clean white canvas. The cursor moves things by hand, and the camera pushes in for detail and pulls back for the whole picture. For explainers and product demos.
 
 <p align="center">
-  <img src="./assets/readme/freeform-canvas-en.gif" width="100%" alt="Infinite Whiteboard preview: labeled cat and dog photos, a torn paper note, a cursor dragging a correction badge to adjust an AI guessing slider, a 10,000-photo filmstrip, a cutout of an unseen Shiba Inu, and a sticky note explain how AI learns cats and dogs.">
+  <img src="./assets/readme/freeform-canvas-en.gif" width="100%" alt="Infinite Whiteboard preview: a hand drags a blue line to wipe a sand dune back into noise, the word Jellyfish turns the same noise into a blue jellyfish, then the camera pulls back to a wall of pictures that all began as that noise.">
 </p>
 
 ### 2. macOS Style (`macos-desktop`)
@@ -69,7 +69,7 @@ Clone this repository and copy the skill folders into your agent's skills direct
 
 - **AI Explainer (Infinite Whiteboard):**
   ```text
-  Use Oil Video with Infinite Whiteboard to make a 15-second AI explainer showing how AI learns to tell cats and dogs apart, using photos, paper notes, a filmstrip, and a sticky note.
+  Use Oil Video with Infinite Whiteboard to make a 15-second AI explainer showing how AI image generation can start from pure noise.
   ```
 - **Software demo (macOS Style):**
   ```text
@@ -90,7 +90,7 @@ Requires **Node.js**, **Chrome / Chromium**, **FFmpeg**, and **ffprobe** (plus *
 
 1. **Motion that feels natural.** Elements ease smoothly with realistic acceleration instead of popping in or moving robotically.
 2. **Seamless match cuts.** An element from one shot carries directly into the next—no black gaps or jarring cuts. On the Infinite Whiteboard, the camera also pushes in on a detail, then pulls back to reveal the whole canvas.
-3. **A cursor that actually moves things.** Across cursor-driven styles like Infinite Whiteboard, macOS Style, and Piko, the cursor can grab and carry items away, flick them aside, or click and press them—and whatever it touches moves and reacts with it.
+3. **A cursor that actually moves things.** Across cursor-driven styles like Infinite Whiteboard, macOS Style, and Piko, the cursor can grab and carry items away, flick them aside, or click and press them—and whatever it touches moves and reacts with it. In Infinite Whiteboard and Notion Style it has a rounded, glossy look, and you can ask for another color.
 4. **Synced to your voiceover (Pro).** Camera zooms, visuals, and subtitles arrive on the word, with line-by-line re-renders. Delete a sentence from the finished video and the subtitles, visuals, and sound after it move up to match.
 5. **Automatic video review.** Catches and fixes tiny text, rushed captions, and mistimed audio before delivery. It also points out weak openings and stretches where nothing happens. Works on existing videos too.
 

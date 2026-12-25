@@ -17,14 +17,14 @@ OilStyle.define({
   },
   parts:{
     // 一整块屏幕。竖着是手机，横着是平板，没有外壳。
-    device({K,clamp,lerp,css,make,spring,ramp,mix,INK},host=document.body,{time="9:41",tone="light",paper=tone==="dark"?"#0b0c10":"#ffffff"}={}){
+    device({K,clamp,lerp,css,make,spring,ramp,mix,INK},host=document.body,{time="9:41",tone="light",paper=tone==="dark"?"#0b0c10":"#ffffff",cursor:dye}={}){
       const W=innerWidth,H=innerHeight,V=H>W,u=V?W/1080:Math.min(W/1920,H/1080);
       const el=make(host,{position:"absolute",inset:0,overflow:"hidden",background:paper,color:tone==="dark"?"#fff":INK,fontFamily:'-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Noto Sans SC",sans-serif',fontWeight:600,letterSpacing:"-.015em"});el.style.setProperty("--u",u+"px");
       const bar=make(el,{position:"absolute",left:0,right:0,top:0,height:(V?104:70)*u+"px",padding:`0 ${(V?66:50)*u}px`,display:"flex",alignItems:"center",justifyContent:"space-between",fontSize:(V?42:32)*u+"px",fontWeight:700,zIndex:70,fontVariantNumeric:"tabular-nums"}),clock=make(bar,{});clock.textContent=time;
       const right=make(bar,{});right.innerHTML=`<svg viewBox="0 0 92 30" style="display:block;height:${(V?32:25)*u}px" fill="currentColor"><rect x="0" y="17" width="6" height="10" rx="2"/><rect x="9" y="12" width="6" height="15" rx="2"/><rect x="18" y="7" width="6" height="20" rx="2"/><rect x="27" y="2" width="6" height="25" rx="2"/><rect x="45" y="3" width="40" height="23" rx="7" fill="none" stroke="currentColor" stroke-width="2.600"/><rect x="49" y="7" width="25" height="15" rx="3.500"/><rect x="87.500" y="11" width="3" height="8" rx="1.500"/></svg>`;
       const pill=make(el,{position:"absolute",left:"50%",bottom:16*u+"px",width:(V?360:400)*u+"px",height:11*u+"px",borderRadius:9*u+"px",transform:"translateX(-50%)",background:"currentColor",opacity:.85,zIndex:71});
       const pages=new Map(),frames=[],touches=[],scrolls=new Map(),notes=[];
-      const pool=[0,1].map(()=>make(el,{position:"absolute",left:0,top:0,width:112*u+"px",height:112*u+"px",margin:`${-56*u}px 0 0 ${-56*u}px`,borderRadius:"50%",background:"rgba(255,255,255,.42)",boxShadow:`inset 0 0 0 ${5*u}px rgba(255,255,255,.95),0 0 0 ${2.500*u}px rgba(20,24,34,.30),0 ${10*u}px ${26*u}px rgba(20,24,34,.30)`,zIndex:95,display:"none"}));pool.forEach(p=>p.dataset.oilCursor="1");
+      const pool=[0,1].map(()=>make(el,{position:"absolute",left:0,top:0,width:112*u+"px",height:112*u+"px",margin:`${-56*u}px 0 0 ${-56*u}px`,borderRadius:"50%",background:dye?`color-mix(in srgb,${dye} 62%,transparent)`:"rgba(255,255,255,.42)",boxShadow:`inset 0 0 0 ${5*u}px ${dye&&K.canvas.edgeOf?.(dye)||"rgba(255,255,255,.95)"},0 0 0 ${2.500*u}px rgba(20,24,34,.30),0 ${10*u}px ${26*u}px rgba(20,24,34,.30)`,zIndex:95,display:"none"}));pool.forEach(p=>p.dataset.oilCursor="1");
       const full={x:0,y:0,w:W,h:H};
       const D={el,bar,clock,pill,W,H,V,u,full,pages,frames,touches,scrolls,tone,safe:{top:(V?104:70)*u,bottom:(V?64:48)*u},
         // 一次触摸，从 a 到 b，手指在 at(t)。
@@ -66,7 +66,7 @@ OilStyle.define({
         }};
       const settle_=u=>{u=clamp(u);return u*u};
       // 叼走、甩开、点一下、扫过：D.tow(元素,{t,to})、D.toss、D.poke、D.graze，都是一根手指做的
-      if(K.acting)Object.assign(D,K.acting.verbs({layer:el,box:(n,t)=>D.at(n,t),u,say:b=>touches.push({get a(){return b.t},get b(){return b.until},at:t=>b.to(t)}),each:f=>frames.push(f),
+      if(K.acting)Object.assign(D,K.acting.verbs({outside:([x,y])=>x<0||y<0||x>innerWidth||y>innerHeight,layer:el,box:(n,t)=>D.at(n,t),u,say:b=>touches.push({get a(){return b.t},get b(){return b.until},at:t=>b.to(t)}),each:f=>frames.push(f),
         at:q=>{const h=touches.findLast(h=>q>=h.a&&q<=h.b);return h&&h.at(q)}}));
       return D;
     },

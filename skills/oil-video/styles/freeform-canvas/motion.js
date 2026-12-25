@@ -55,11 +55,11 @@ OilStyle.define({
   parts:{
     // 一只手。同一个名字永远只有这一只，去下一处是走过去的，来不及走会报错。
     // me.path([{t:1.2,to:按钮,press:true},{t:2,to:卡片,until:3.1}])，until 之前一直贴着那样东西，grab:true 是握拳
-    hand({K,clamp,lerp,seg,curves,hands,smooth,spot},host,{name="",color="#0F1215",size=46,act}={}){
-      if(hands.has(name))return hands.get(name);
+    hand({K,clamp,lerp,seg,curves,hands,smooth,spot},host,{name="",color:dye,size=46,act}={}){
+      if(hands.has(name))return hands.get(name);const color=dye??"#0F1215",edge=dye&&K.canvas.edgeOf?.(dye)||"#fff";
       const u=Math.min(innerWidth/1920,innerHeight/1080)*(innerHeight>innerWidth?1.7:1),el=document.createElement("div");Object.assign(el.style,{position:"absolute",left:0,top:0,zIndex:90,pointerEvents:"none"});el.dataset.oilCursor="1";
-      el.innerHTML=`<svg width="${size*u}" height="${size*u}" viewBox="0 0 28 28" style="position:absolute;overflow:visible"><path d="M0 0L28 12.500L15.500 16.500L9.500 28Z" fill="${color}" stroke="#fff" stroke-width="3" stroke-linejoin="round" paint-order="stroke"/></svg>`+(name?`<span style="position:absolute;left:${34*u}px;top:${44*u}px;padding:${8*u}px ${16*u}px;border-radius:${7*u}px;background:${color};color:#fff;font:600 ${30*u}px/1.2 -apple-system,'SF Pro Display','PingFang SC','Board Sans',sans-serif;white-space:nowrap">${name}</span>`:"");
-      host.append(el);const fist=K.canvas.createOSCursor(host,{variant:"macos",size:size*1.6*u,zIndex:90});fist.el.style.display="none";let every=[],stops=[];const now=()=>{stops=every.some(s=>s.skip?.())?every.filter(s=>!s.skip?.()):every};
+      const big=size*1.35*u,art=K.canvas.roundArt("arrow",color,big),ring=K.canvas.roundRing(color,big);el.append(art);el.insertAdjacentHTML("beforeend",(name?`<span style="position:absolute;left:${34*u}px;top:${44*u}px;padding:${8*u}px ${16*u}px;border-radius:${7*u}px;background:${color};color:${edge};font:600 ${30*u}px/1.2 -apple-system,'SF Pro Display','PingFang SC','Board Sans',sans-serif;white-space:nowrap">${name}</span>`:""));
+      el.append(ring.el);host.append(el);const palm=K.canvas.roundArt("hand",color,big),fist={el:document.createElement("div")};Object.assign(fist.el.style,{position:"absolute",left:0,top:0,zIndex:90,pointerEvents:"none",display:"none"});Object.assign(fist.el.dataset,{oilCursor:"1",mode:"hand-grab"});fist.el.append(palm);host.append(fist.el);let every=[],stops=[];const now=()=>{stops=every.some(s=>s.skip?.())?every.filter(s=>!s.skip?.()):every};
       const end=s=>s.until??s.t+(s.press?.16:.06),
         // 松手以后手不会当场钉住，顺着劲再带一点
         left=(a,t)=>{const p=spot(a,a.to instanceof Function?end(a):t),e=.05*(1-Math.exp(-(t-end(a))/.05));return a.drift?[p[0]+a.drift[0]*e,p[1]+a.drift[1]*e]:p},api={el,
@@ -80,8 +80,13 @@ OilStyle.define({
           if(!n||n.away){el.style.display=fist.el.style.display="none";return}
           const held=n.s?.grab&&t>=n.s.t&&t<=end(n.s),carry=n.s?.do==="grab",grip=!carry&&held||n.near,dip=Math.max(0,...stops.filter(s=>s.press).map(s=>Math.sin(Math.PI*seg(t,s.t-.07,.22))));
           const tag=el.querySelector("span");if(tag){tag.style.top=(n.p[1]>innerHeight-112*u?-62:44)*u+"px";tag.style.left=(n.p[0]>innerWidth-46*u-tag.offsetWidth?-tag.offsetWidth-6*u:34*u)+"px";if(body)tag.style.transform=`translate(${body.tag[0].toFixed(1)}px,${body.tag[1].toFixed(1)}px) rotate(${body.tag[2].toFixed(2)}deg)`}
-          if(body){n.p=[body.x,body.y];const art=el.firstChild;art.style.transformOrigin="0 0";art.style.transform=K.acting.matrix(body)}el.style.display=grip?"none":"";fist.el.style.display=grip?"":"none";el.style.transform=`translate(${n.p[0].toFixed(1)}px,${n.p[1].toFixed(1)}px) scale(${(1-.16*dip).toFixed(3)})`;
-          if(grip){fist.setMode(held?"hand-grab":"hand-open");fist.setPosition(n.p[0],n.p[1])}
+          if(body){n.p=[body.x,body.y];art.style.transform=K.acting.matrix(body)}el.style.display=grip?"none":"";fist.el.style.display=grip?"":"none";el.style.transform=`translate(${n.p[0].toFixed(1)}px,${n.p[1].toFixed(1)}px)`;ring.el.style.scale="1";art.style.scale=`${(1-.08*dip).toFixed(3)} ${(1-.17*dip).toFixed(3)}`;
+          const tap=stops.findLast(s=>s.press&&t>=s.t&&t<s.t+.3);if(tap){const [x,y]=spot(tap,Math.min(t,end(tap)));ring.show((t-tap.t)/.3,x-n.p[0],y-n.p[1])}else ring.show(null);
+          if(grip){
+            // 抓上去捏紧一下，拖着走时往后仰一点，越快越仰。停住就正回来
+            const v=q=>{const a=api.at(q-.02)?.p,b=api.at(q)?.p;return a&&b?(b[0]-a[0])/.02:0};let lean=0,sum=0;for(let i=0;i<8;i++){const w=Math.exp(-i*.35);sum+=w;lean+=w*Math.tanh(v(t-i*.02)/(1500*u))}
+            const hold=held?1:0,bite=held?Math.sin(Math.PI*seg(t,n.s.t,.16)):0;
+            fist.el.style.transform=`translate(${n.p[0].toFixed(1)}px,${n.p[1].toFixed(1)}px)`;palm.style.transform=`rotate(${(act===false?0:-7*lean/sum).toFixed(2)}deg) scale(${(1.05-.05*hold+.02*bite).toFixed(3)},${(1.05-.05*hold-.09*bite).toFixed(3)})`}
         }};
       hands.set(name,api);return api;
     },
@@ -130,7 +135,7 @@ OilStyle.define({
           by.path([{who,t,until:t+T,to:q=>toScreen([hold[0]+o[0]*(1-k(q)),hold[1]+o[1]*(1-k(q))],q),skip:ride?.on}]);
           acts.push(q=>list.forEach((b,i)=>{const v=ride?.yes?0:1-k(q,i);show(b,ride?.yes||q>=t);b.style.translate=v?`${(o[0]*v).toFixed(2)}px ${(o[1]*v).toFixed(2)}px`:""}));return {land:t+T,next:after(t+T)}}};
       // 叼走、甩开、点一下、扫过：paper.tow(元素,{t,by,to})、paper.toss、paper.poke、paper.graze。坐标是纸上的像素，by 是哪只手
-      if(K.acting){const who=by=>by??fail(),fail=()=>{throw Error("要写 by，是哪只手做的")};Object.assign(api,K.acting.verbs({layer:el,box:within,hand:toScreen,u:1,at:(q,by)=>who(by).seen(q),say:(b,by)=>who(by).path([b]),each:f=>acts.push(f)}));
+      if(K.acting){const who=by=>by??fail(),fail=()=>{throw Error("要写 by，是哪只手做的")};Object.assign(api,K.acting.verbs({zoom:q=>view(q).z,outside:(p,q)=>{const [x,y]=toScreen(p,q);return x<0||y<0||x>innerWidth||y>innerHeight},edge:true,layer:el,box:within,hand:toScreen,u:1,at:(q,by)=>who(by).seen(q),say:(b,by)=>who(by).path([b]),each:f=>acts.push(f)}));
         for(const k of ["tow","toss","poke","graze","swallow","focus"]){const run=api[k];if(run)api[k]=(what,...more)=>{timed(more[0]?.t,k);const o=owner([].concat(what)[0],k);return o===api?run(what,...more):o[k](what,...more)}}}
       seats.push(api);return api};
       // 最里面那块装着它的画布，和它在某一块里的位置。画布外面的东西说不准位置，直接讲清楚
@@ -182,9 +187,10 @@ OilStyle.define({
         if(q.from!==undefined){if(!from)throw Error("go 的 from 写画布上的一样东西，片子从它里面开始");if(moves.some(m=>m.t<q.t))throw Error("from 只用在第一下，是片子从哪样东西里面开始。中途要看近，写 to:那样东西");
           const m={t:-1,dur:.5,x:0,y:0,z:1,aim:true};moves.push(m);aims.push({m,list:from,fill:"cover",look:q.at})}
         else if(!near)return false;
+        if(q.to&&[q.x,q.y,q.z].some(v=>v!==undefined))throw Error("go 里写了 to，镜头就自己框好，x、y、z 不会生效。要自己定停在哪、多近，去掉 to。想更近或更远，写 fill");
         if(q.at!==undefined&&!(Array.isArray(q.at)&&q.at.length===2&&q.at.every(v=>v>=0&&v<=1)))throw Error("at 写成 [左右, 上下]，都是 0 到 1，[.5,0] 是看它的最上面");
         if(q.by&&near&&!from)throw Error("看近是镜头自己走，不用写 by。要手拖画布，to 写某一块，或者写 x、y");
-        const first=from&&q.t<1,dur=q.dur??(first?.75:.85),m={t:q.t,dur,aim:true,...(near?{x:0,y:0,z:1}:q.to?frame([].concat(q.to)):{x:0,y:0,z:1})};moves.push(m);moves.sort((a,b)=>a.t-b.t);
+        const first=from&&q.t<1,dur=q.dur??(first?.75:.85),m={t:q.t,dur,aim:true,...(near?{x:0,y:0,z:1}:q.to?frame([].concat(q.to)):{x:q.x??0,y:q.y??0,z:q.z??1})};moves.push(m);moves.sort((a,b)=>a.t-b.t);
         if(near){for(const e of near)owner(e,"go 的 to");const fill=q.fill??.8;if(fill!=="cover"&&!(fill>0&&fill<=4))throw Error("fill 写 0 到 4，1 是正好顶到边，\"cover\" 是铺满画面");m.who=K.acting.named("",near[0]);aims.push({m,list:near,fill,look:from?undefined:q.at})}aims.sort((a,b)=>a.m.t-b.m.t);
         // 手抓着那样东西的右下角，角到哪手到哪；还在画面外就贴着边等它
         if(from&&q.by){const e=from[0],p=place(e,home2,"go 的 from"),w=e.offsetWidth,h=e.offsetHeight;q.by.path([{who:"拉小「"+(e.id||e.localName)+"」",call:q.t,t:Math.max(0,q.t-.25),until:q.t+dur*.9,grab:true,to:t=>{const s=toWorld([p.x+w,p.y+h],t);return [clamp(s[0],0,innerWidth*.93),clamp(s[1],0,innerHeight*.9)]}}])}
@@ -229,7 +235,7 @@ OilStyle.define({
       const look=(d,rule)=>`<path d="${d}" fill="${color}" stroke="#D9D3C4" stroke-width="${S*.8}" stroke-linejoin="round"/>${lines?rule:""}`,ln=(x0,x1)=>`<path d="M${x0} ${h*.86}H${x1}" stroke="#C9DAF5" stroke-width="${S}"/>`,red=m>0?26*u:w-26*u;
       draw(p.el,look(m>0?`M${edge.join("L")}H${w}V0Z`:`M${edge.join("L")}H0V0Z`,ln(8*u,w-8*u)+`<path d="M${red} 1V${h-1}" stroke="#F3B3A6" stroke-width="${S}"/>`));const L=6000,ex=ed.map(q=>`${((m>0?L:0)+q[0]).toFixed(1)} ${q[1].toFixed(1)}`);
       Object.assign(rest.style,{position:"absolute",left:0,top:0,zIndex:4});draw(rest,look(`M${ex.join("L")}H${m>0?0:L}V0Z`,ln(0,L)));if(p.go)paper.el.append(rest);
-      p.text(text,{left:(m>0?42:20)*u+"px",right:(m>0?20:42)*u+"px",top:0,height:h*(lines?.92:1)+"px",display:"flex",alignItems:"center",fontSize:Math.min(...words(text).split("\n").map(s=>fits("torn",s,size??h*.46,w-62*u,w)))+"px",lineHeight:1.2,whiteSpace:"nowrap"});p.el.style.transformOrigin=m>0?"0 100%":"100% 100%";
+      p.text(text,{left:(m>0?38:14)*u+"px",right:(m>0?14:38)*u+"px",top:0,height:h*(lines?.92:1)+"px",display:"flex",alignItems:"center",justifyContent:"center",textAlign:"center",fontSize:Math.min(...words(text).split("\n").map(s=>fits("torn",s,size??h*.46,w-62*u,w)))+"px",lineHeight:1.2,whiteSpace:"nowrap"});p.el.style.transformOrigin=m>0?"0 100%":"100% 100%";
       const X0=x-m*46*u,Y0=y+16*u,off=p.go?p.far():0,pose=q=>{const k=carry(seg(q,t,T[0])),st=5*u*carry(seg(q,a-.1,.1))*(1-seg(q,a,.06)),c=seg(q,a,T[2]),f=curves.flow(seg(q,b,T[3])),x0=lerp(X0+off,X0,k)+m*(st+3*u*c);
         return {k,x:lerp(x0,x,f)-x,y:lerp(Y0,y,f)-26*u*Math.sin(Math.PI*f)-y,a:lerp(m*8*c*c,tilt,f)+wob(q-land,1.1,24,8),s:1+.05*Math.sin(Math.PI*f)-.035*Math.sin(Math.PI*seg(q,land-.02,.18))}};
       p.run(z=>{const q=p.at(z),v=pose(q),k=curves.coast(seg(q,b,.32));show(p.el,q>=t);p.el.style.transform=`translate(${v.x}px,${v.y}px) rotate(${v.a}deg) scale(${v.s})`;show(rest,q>=t&&k<1);rest.style.transform=`translate(${lerp(X0+off,X0,v.k)+(m>0?-L:w)-m*k*Math.abs(off+m*w)}px,${Y0+wob(q-b,5*u,40,9)}px)`});

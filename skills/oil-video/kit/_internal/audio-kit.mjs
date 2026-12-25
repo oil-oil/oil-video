@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import localAssets from './local-assets.cjs';
 import audio from './audio-sources.cjs';
 import cueGroups from './cue-groups.cjs';
+import foley from './foley.cjs';
 import { parseArgs } from "node:util";
 
 // Allow negative numbers after space (e.g. `--duck-db -13` or `--lufs -15`) cleanly with Node parseArgs
@@ -56,7 +57,7 @@ if (opts.help) {
     "  music.sections: [{from,to,db=0,lpfHz?}] ascending project seconds, 180 ms cosine transitions\n" +
     "  --vo never boosts action Foley. Ceiling -24 dBFS. Use events:[] for no Foley.\n" +
     "  Studio Foley: silk-shift (transition), soft-glide, pointer-click, card-lift, card-drop, ui-pop, pen-stroke (matte nib on paper), brush-sweep (felt highlighter). --min-duration <seconds> extends the mix for VO.\n" +
-    "  cues: events[].id locks variation. align: start (default, leadSec positive = earlier) or attack (catalog peak at event.at, replaces leadSec).\n" +
+    "  cues: events[].id locks variation. lowCut:false plays a catalog recording with its rumble. align: start (default, leadSec positive = earlier) or attack (catalog peak at event.at, replaces leadSec).\n" +
     "  hush: [[from,to]]  dead silence for music, ambience and sound effects, voice excepted. The music loses its boom below 150 Hz (music.lowCut:false keeps it)\n" +
     "  events[].duckMusicDb / duckDur, music.autoImpactDuck at duckAt ?? at, ambience sample loop/duration/fadeIn/fadeOut (seconds)\n" +
     "  groove: preset crisp-tech|dry-cinema|warm-pulse|ambient-pad (drumless)|none (off), bpm, db, startAt, endAt, silences [[from,to]]\n" +
@@ -437,60 +438,6 @@ const hasGroove = grooveRes.steps > 0 || grooveRes.harmony !== "none";
 // 2. Clean Tactile SFX Events (ZERO harsh white-noise hiss + clickless tail fade)
 // ---------------------------------------------------------------------------
 const studioDur={"silk-shift":.24,"soft-glide":.32,"pointer-click":.052,"card-lift":.125,"card-drop":.145,"ui-pop":.14,"pen-stroke":.26,"brush-sweep":.30};
-function studioVoice(type,rng){
-  const glide=type==="soft-glide",lift=type==="card-lift",tau=2*Math.PI;
-  // High-pass the slow drift, then cascade two pairs of low-pass poles.
-  const pole=hz=>1-Math.exp(-tau*hz/SR);
-  const low=pole(glide?175:190),high=pole(glide?520:640);
-  let dc=0,a=0,b=0,c=0,d=0;
-  function cloth(){
-    const n=rng();
-    dc+=low*(n-dc);
-    a+=high*(n-dc-a);b+=high*(a-b);c+=high*(b-c);d+=high*(c-d);
-    return d;
-  }
-  function touch(t,f,decay){
-    if(t<0)return 0;
-    const phase=tau*f*t;
-    return (Math.sin(phase)+.26*Math.sin(2.31*phase))*Math.exp(-t/decay)*Math.sin(Math.min(1,t/.001)*Math.PI/2)**2;
-  }
-  if(type==="pen-stroke"){
-    const hp=pole(480),lp=pole(1450);
-    let h=0,p1=0,p2=0,p3=0,p4=0;
-    return (t,u)=>{
-      const n=rng();
-      h+=hp*(n-h);
-      const x=n-h;
-      p1+=lp*(x-p1);p2+=lp*(p1-p2);p3+=lp*(p2-p3);p4+=lp*(p3-p4);
-      const grain=.72+.28*Math.sin(tau*t*(34+14*u));
-      const env=Math.sin(Math.PI*u)**1.6*(1.05-.32*u);
-      return env*grain*.46*p4+.10*touch(t,420,.008);
-    };
-  }
-  if(type==="brush-sweep"){
-    const hp=pole(260),lp=pole(820);
-    let h=0,p1=0,p2=0,p3=0,p4=0;
-    return (t,u)=>{
-      const n=rng();
-      h+=hp*(n-h);
-      const x=n-h;
-      p1+=lp*(x-p1);p2+=lp*(p1-p2);p3+=lp*(p2-p3);p4+=lp*(p3-p4);
-      const env=Math.sin(Math.PI*u)**1.7*(1.05-.35*u);
-      return env*.38*p4+.07*touch(t,260,.011);
-    };
-  }
-  if(type==="pointer-click")return t=>.76*touch(t,710,.005)+.31*touch(t-.012,925,.0036);
-  if(type==="ui-pop")return t=>.49*Math.sin(tau*(425*t+.022*125*Math.exp(-t/.022)))*
-    (1-Math.exp(-t/.003))**2*Math.exp(-t/.029);
-  if(lift||type==="card-drop")return (t,u)=>{
-    const v=lift?t-.009:t;
-    return cloth()*.62*Math.sin(Math.PI*u)**2+(lift?.32:.49)*touch(v,lift?334:214,lift?.012:.016);
-  };
-  return (t,u,duration)=>{
-    const env=Math.sin(Math.PI*u)**1.85*(1.12-.48*u);
-    return env*(glide?.96:1.08)*cloth()+.042*touch(t-.72*duration,248,.012);
-  };
-}
 function addEvent(ev, idx, outL=sfxL, outR=sfxR) {
   const at = Number(ev.at)-(ev.leadSec??0);
   if (!Number.isFinite(at)) return;
@@ -508,8 +455,7 @@ function addEvent(ev, idx, outL=sfxL, outR=sfxR) {
     : createHash("sha256").update(String(ev.id)).digest().readUInt32LE();
   const rng = makeRng(seed);
 
-  const studio=Object.hasOwn(studioDur,ev.type)?studioVoice(ev.type,rng):null;
-  let lenSec = studio?Number(ev.dur??studioDur[ev.type]):0.12;
+  let lenSec = Object.hasOwn(studioDur,ev.type)?Number(ev.dur??studioDur[ev.type]):0.12;
   if (ev.type === "whoosh") lenSec = Number(ev.dur ?? 0.30);
   else if (ev.type === "whip") lenSec = Number(ev.dur ?? 0.22);
   else if (ev.type === "glide") lenSec = Number(ev.dur ?? 0.42);
@@ -530,6 +476,11 @@ function addEvent(ev, idx, outL=sfxL, outR=sfxR) {
 
   const nominalLen = Math.ceil(lenSec * SR);
   const len = Math.min(nSamples - start, nominalLen);
+  if(foley.names.includes(ev.type)){
+    const x=foley.voice(ev.type,nominalLen,rng);
+    for(let i=0;i<len;i++)if(start+i>=0){outL[start+i]+=x[i]*gL;outR[start+i]+=x[i]*gR}
+    return;
+  }
   const fade = Math.min(576, Math.floor(len * 0.25));
   let lp1 = 0, lp2 = 0;
   const clickPitch = Number.isFinite(Number(ev.freq)) ? Number(ev.freq) : 880 + (rng() * 0.5 + 0.5) * 420;
@@ -539,8 +490,7 @@ function addEvent(ev, idx, outL=sfxL, outR=sfxR) {
     const u = Math.min(1, i / nominalLen);
     let s = 0;
 
-    if(studio)s=studio(t,u,lenSec);
-    else if (ev.type === "click") {
+    if (ev.type === "click") {
       // Crisp 2-stage mechanical press (0ms) + light release (62ms) with clean upper-mid presence
       const atk1 = Math.min(1, t * 4200);
       const env1 = Math.exp(-t * 145) * atk1;
@@ -559,26 +509,6 @@ function addEvent(ev, idx, outL=sfxL, outR=sfxR) {
       const env = (1 - Math.exp(-t * 1200)) * Math.exp(-t * 95);
       lp1 += 0.16 * (rng() - lp1);
       s = (Math.sin(2 * Math.PI * (f0 - f0 * 0.22 * u) * t) * 0.72 + Math.sin(2 * Math.PI * (f0 * 1.5) * t) * 0.14 * Math.exp(-t * 180) + lp1 * 0.18 * Math.exp(-t * 140)) * env * 0.76;
-    } else if (ev.type === "bump") {
-      // Soft physical settle thud
-      const f0 = Number.isFinite(Number(ev.freq)) ? Number(ev.freq) : 212;
-      const atk = Math.min(1, t * 4200);
-      const phase = 2 * Math.PI * f0 * (t + 0.006 * (1 - Math.exp(-90 * t)));
-      lp1 += 0.14 * (rng() - lp1);
-      s = ((Math.sin(phase) * 0.82 + Math.sin(2 * Math.PI * f0 * 1.62 * t) * 0.16) * Math.exp(-28 * t) + lp1 * Math.exp(-85 * t) * 0.28) * atk * 0.84;
-    } else if (ev.type === "sheet") {
-      // Clean tactile card/paper flick (low-passed organic texture, zero harsh hiss)
-      const env = Math.pow(Math.sin(Math.PI * u), 1.65);
-      lp1 += 0.11 * (rng() - lp1);
-      lp2 += 0.055 * (lp1 - lp2);
-      const mod = 0.68 + 0.22 * Math.cos(t * 140) + 0.14 * Math.sin(t * 255);
-      s = (lp2 * 3.2 + lp1 * 0.45) * env * mod * 0.72;
-    } else if (ev.type === "glide") {
-      // Ultra-soft low-pass camera breath
-      const env = Math.pow(Math.sin(Math.PI * u), 2.4);
-      lp1 += 0.045 * (rng() - lp1);
-      lp2 += 0.028 * (lp1 - lp2);
-      s = lp2 * 4.2 * env * 0.72;
     } else if (ev.type === "tick") {
       const f0 = Number.isFinite(Number(ev.freq)) ? Number(ev.freq) : 1850;
       const env = (1 - Math.exp(-t * 900)) * Math.exp(-t * 165);
@@ -596,10 +526,6 @@ function addEvent(ev, idx, outL=sfxL, outR=sfxR) {
     } else if (ev.type === "lock") {
       const env = (1 - Math.exp(-t * 800)) * Math.exp(-t * 62);
       s = (Math.sin(2 * Math.PI * 1180 * t) * 0.55 + Math.sin(2 * Math.PI * 2360 * t) * 0.30 * Math.exp(-t * 140) + Math.sin(2 * Math.PI * 590 * t) * 0.15) * env * 0.78;
-    } else if (ev.type === "pop") {
-      const phase = 2 * Math.PI * (310 * t + 260 * t * u);
-      const env = (1 - Math.exp(-t * 460)) * Math.exp(-t * 36);
-      s = Math.sin(phase) * env * 0.80;
     } else if (ev.type === "kick") {
       const phase = 2 * Math.PI * (46 * t + (88 / 38) * (1 - Math.exp(-t * 38)));
       const env = Math.exp(-t * 18.0) * (1 - Math.exp(-t * 900));
@@ -609,20 +535,6 @@ function addEvent(ev, idx, outL=sfxL, outR=sfxR) {
       const env = Math.exp(-t * 4.8) * (1 - Math.exp(-t * 240));
       const phase = 2 * Math.PI * (f0 * 0.72 * t + ((f0 * 0.28) / 7) * (1 - Math.exp(-t * 7)));
       s = (Math.sin(phase) * 0.88 + Math.sin(phase * 2) * 0.12) * env * 0.86;
-    } else if (ev.type === "whoosh") {
-      const env = Math.pow(Math.sin(Math.PI * u), 1.35) * Math.pow(1 - u, 0.25);
-      const cut = 0.018 + 0.055 * Math.sin(Math.PI * u);
-      lp1 += cut * (rng() - lp1);
-      lp2 += cut * (lp1 - lp2);
-      const tone = Math.sin(2 * Math.PI * (140 + 180 * u) * t) * 0.16;
-      s = (lp2 * 2.4 + tone) * env * 0.75;
-    } else if (ev.type === "whip") {
-      const env = Math.pow(Math.sin(Math.PI * u), 1.5);
-      const cut = 0.025 + 0.085 * Math.sin(Math.PI * u);
-      lp1 += cut * (rng() - lp1);
-      lp2 += cut * (lp1 - lp2);
-      const sw = Math.sin(2 * Math.PI * (220 + 460 * u) * t) * 0.22;
-      s = (lp2 * 2.5 + sw) * env * 0.78;
     } else if (ev.type === "tone") {
       const root = Number.isFinite(Number(ev.freq)) ? Number(ev.freq) : 880;
       const decay = Number.isFinite(Number(ev.decay)) ? Math.max(0, Number(ev.decay)) : 5.5;
@@ -638,7 +550,7 @@ function addEvent(ev, idx, outL=sfxL, outR=sfxR) {
       lp1 += 0.20 * (body - lp1);
       s = lp1 * atk * 0.85;
     } else if (ev.type === "resolve" || ev.type === "chord") {
-      const root = Number.isFinite(Number(ev.freq)) ? Number(ev.freq) : 196;
+      const root = Number.isFinite(Number(ev.freq)) ? Number(ev.freq) : 294;
       const atk = 1 - Math.exp(-t * 42);
       const dLow = Math.exp(-t * 1.9);
       const dMid = Math.exp(-t * 3.0);
@@ -854,7 +766,8 @@ const advisories=airCount>4?['Repeated sample "air-swish" ('+airCount+' uses). P
 for(const note of advisories)console.error("Advisory:",note);
 // Weighted events: every timbre is brought to the loudness its weight asks for, as the ear hears it,
 // so a deep knock and a thin key differ by meaning and not by recording.
-const WEIGHT={hit:0,mid:-6,sweep:-9,tail:-8,tap:-13};
+let blows=0;
+const WEIGHT={hit:-1.5,mid:-6,sweep:-9,tail:-8,tap:-13};
 const weighted=played.some(e=>e.weight);
 const heavy=!weighted?0:spec.music?cueGroups.loudness([bedL,bedR],musicCoverage.coveredFromSec,musicCoverage.coveredToSec,.5)+1:-17;
 const loneL=weighted?new Float32Array(nSamples):null,loneR=weighted?new Float32Array(nSamples):null;
@@ -879,6 +792,15 @@ function addWeighted(event){
   // Some recordings rumble long before they strike. A blow is not heard until it lands.
   if(plain.sample!=null&&weight!=="sweep"){const on=Math.round((plain.at-.015)*SR),ramp=Math.round(.02*SR);for(let i=Math.max(0,on-SR);i<Math.min(on,nSamples);i++){const k=Math.max(0,1-(on-i)/ramp);loneL[i]*=k;loneR[i]*=k}}
   const a=Math.max(0,Math.floor((plain.at-1.1)*SR)),b=Math.min(nSamples,Math.ceil((plain.at+3)*SR));
+  if(weight==="hit"&&(["card-drop","bump"].includes(plain.type)||plain.sample==="tape-switch")){
+    // Weight without a boom: the middle of the range opens for a moment under the same tip.
+    const L=new Float32Array(nSamples),R=new Float32Array(nSamples),own=cueGroups.loudest([loneL,loneR],a/SR,b/SR);
+    foley.thicken(L,R,plain.at,1,makeRng(createHash("sha256").update(String(event.id??plain.at)).digest().readUInt32LE()),{dry:plain.sample!=null,turn:blows++});
+    const k=10**((own+(plain.sample!=null?0:1.5)-cueGroups.loudest([L,R],a/SR,b/SR))/20);
+    // The tip leans into the swell instead of standing in front of it.
+    const on=Math.round((plain.at-.004)*SR),g=plain.sample!=null?.8:.5,soft=i=>g*Math.sin(Math.PI/2*Math.max(0,Math.min(1,(i-on)/(.011*SR))));
+    for(let i=a;i<b;i++){const q=soft(i);loneL[i]=loneL[i]*q+L[i]*k;loneR[i]=loneR[i]*q+R[i]*k}
+  }
   const heard=!spec.music&&!opts.vo&&["hit","mid"].includes(weight)?shave(loneL,loneR,a,b):cueGroups.loudest([loneL,loneR],a/SR,b/SR);
   const k=10**((heavy+WEIGHT[weight]+(event.db??0)-heard)/20);
   for(let i=a;i<b;i++){sfxL[i]+=loneL[i]*k;sfxR[i]+=loneR[i]*k}

@@ -63,6 +63,9 @@ export function soundPicture({proj,film,hasAudio,cues,stem,used,events,vo,map,du
     const tight=blows.filter(o=>{const n=body.find(x=>x.t>o.t+.03&&run.get(x)!==run.get(o));return n&&n.t-o.t<.4});
     if(tight.length)say(`重音后没留空，${some(tight.map(o=>o.t))}之后不到 0.4 秒又响了`,"重音后至少写两格空，画面一起停");
   }
+  // Only the effects are asked: the music and the voice are the user's own.
+  const dull=sfx?heard.filter(o=>o.kind!=="tail"&&boom(sfx,Math.max(0,o.t+from-.012))>.4):[];
+  if(dull.length)say(`${some(dull.map(o=>o.t))}这${dull.length>1?"几":"一"}下偏低沉，四成以上的声音在 250 赫兹以下`,"换干脆一点的，sample 写 tape-switch、page-turn 或 ctrl-key，自己的音频先切掉低频。要更重，就在它前面多留一段静，别加低音。有意要一记鼓就留着");
   const same=new Map();for(const l of lines)same.set(l.score,(same.get(l.score)??0)+1);
   for(const [score,n] of same)if(n>2)say(`同一行谱 ${score} 用了 ${n} 次`,"换长短，去掉开头的扫，或只留一下");
   const early=heavy.filter(o=>!o.talk&&speech.some(p=>p.start-o.t>.04&&p.start-o.t<.35));
@@ -104,6 +107,14 @@ export function soundPicture({proj,film,hasAudio,cues,stem,used,events,vo,map,du
   return {image:out,bad,facts,text};
 }
 
+// Share of a sound that sits under 250 Hz. What was already ringing before it does not count.
+export function boom([l,r],t){
+  const at=Math.round(t*SR),energy=(from,n,cut)=>{let all=0,low=0,a1=0,a2=0,b1=0,b2=0;const w=2*Math.PI*250/SR,c=Math.cos(w),al=Math.sin(w)/1.4142,d=1+al,k=(1-c)/2/d;
+    // A second-order low-pass, warmed up on what comes before.
+    for(let i=from-2400;i<from+n;i++){const v=((l[i]??0)+(r[i]??0))/2,y=k*(v+2*a1+a2)+2*c/d*b1-(1-al)/d*b2;a2=a1;a1=v;b2=b1;b1=y;if(i>=from){all+=v*v;low+=y*y}}return [all/n,low/n]};
+  const [a,b]=energy(at,Math.round(.22*SR)),[p,q]=energy(Math.max(0,at-Math.round(.1*SR)),Math.round(.09*SR));
+  return a>2*p?Math.max(0,b-q)/(a-p):0;
+}
 // Plain rectangles plus labels, so it needs nothing but ffmpeg.
 function draw({out,duration,lines,all,top,mix,vo,from,beat,energy,fps,late,mute=[]}){
   const per=duration<=24?duration:Math.max(20,duration/12),rows=Math.ceil(duration/per-1e-6),L=64,W=1600,X=(W-L-24)/per,BAR=110,ROW=vo?226:190,TOP=52,H=TOP+rows*ROW+6;

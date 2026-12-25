@@ -66,7 +66,7 @@ renderAt(0)
 </script>
 ```
 
-`S.tug` 的 `release` 写 `hold` 一直按着，写 `back` 松手弹回，写 `go` 松手顺势成事。`far` 是停在这段路的几成。`D.touch(起, 止, t => [x,y])` 单独放一根手指。
+`S.tug` 的 `release` 写 `hold` 一直按着，写 `back` 松手弹回，写 `go` 松手顺势成事。`far` 是停在这段路的几成。`D.touch(起, 止, t => [x,y])` 单独放一根手指。触点默认是半透明白圆，用户说换颜色才写 `S.device(document.body, {cursor:"#0A66FF"})`。
 
 还有一套现成的，用得上就用，不用也能做出好片子：`S.page` 自己排一页，`S.pull` 从边上拽住整页，`S.album` 和 `S.openPage` 是相册和点开，`S.pinch` 双指放大，`S.feed` 和 `S.flick` 是往上翻，`S.sheet`、`S.dragSheet`、`S.swipeRow` 是底下拉上来的纸，`S.notice` 掉下一条通知。赶时间时能直接填，填完要问一句像不像真手机。
 

@@ -802,6 +802,37 @@
       "M188,80a27.79,27.79,0,0,0-13.36,3.4,28,28,0,0,0-46.64-11A28,28,0,0,0,80,92v20H68a28,28,0,0,0-28,28v12a88,88,0,0,0,176,0V108A28,28,0,0,0,188,80Zm12,72a72,72,0,0,1-144,0V140a12,12,0,0,1,12-12H80v24a8,8,0,0,0,16,0V92a12,12,0,0,1,24,0v28a8,8,0,0,0,16,0V92a12,12,0,0,1,24,0v28a8,8,0,0,0,16,0V108a12,12,0,0,1,24,0Z"]
   };
 
+  // What goes around a coloured pointer so it stands out on anything: white, or near black when the colour itself is light.
+  function edgeOf(color){
+    const g=document.createElement("canvas").getContext("2d");
+    const read=base=>{g.fillStyle=base;g.fillStyle=color;return g.fillStyle};
+    if(typeof color!=="string"||read("#000000")!==read("#ffffff"))throw Error("光标颜色看不懂："+color+"。写成 #0A66FF 这样");
+    g.fillRect(0,0,1,1);const [r,q,b]=g.getImageData(0,0,1,1).data;
+    return r*.299+q*.587+b*.114>178?"#0F1215":"#FFFFFF";
+  }
+  // The rounded pointer and the hand that goes with it: one stroke width, one white edge, one light from the upper left.
+  // A 100 by 100 drawing. The arrow's tip and the middle of the fist sit at the element's own 0,0.
+  const ROUND={
+    arrow:{at:[7,7],body:'<path d="M11 11L87 38Q92 40 87 43L56 55Q53 56 52 59L41 88Q38 93 36 88Z"/>',shine:"M15 17L62 34"},
+    // The back of the hand: it reaches into the picture, so the fingers bend away and only a row of knuckles shows.
+    hand:{at:[50,48],turn:-10,body:'<path d="M26 30V48M42.4 27V48M58.8 27V48M75.2 30V48"/><path d="M26 44H75.2V57C75.2 64 64 66 58 71V86H43V72C39 70 27 68 21 61Q16.5 56 17 49L26 47Z"/>',gaps:"M34.2 19V35M50.6 19V35M67 19V35M21.2 41Q21 48 24.5 52.5"}
+  };
+  let rounds=0;
+  // A press sends out one thin ring. Half of it is the edge colour, so it is seen on dark and on light alike. k runs 0 to 1, null hides it.
+  function roundRing(color,size){
+    const el=document.createElement("div");el.dataset.oilSoft="1";el.setAttribute("aria-hidden","true");
+    Object.assign(el.style,{position:"absolute",left:0,top:0,width:0,height:0,zIndex:-1,display:"none"});const o=box(el,{position:"absolute",borderRadius:"50%",boxSizing:"border-box"}),edge=edgeOf(color);
+    return {el,show(k,x=0,y=0){el.style.display=k==null||k<0||k>=1?"none":"";if(el.style.display)return;const r=size*(.15+.42*(1-(1-k)**2.4)),w=size*(.034-.02*k);
+      el.style.transform="translate("+x.toFixed(2)+"px,"+y.toFixed(2)+"px)";Object.assign(o.style,{left:-r+"px",top:-r+"px",width:2*r+"px",height:2*r+"px",border:w.toFixed(2)+"px solid "+color,boxShadow:"0 0 0 "+(w*.8).toFixed(2)+"px "+edge,opacity:(.75*(1-k)**.8).toFixed(3)})}};
+  }
+  function roundArt(kind,color,size){
+    if(kind==="hand")size*=1.12;const art=ROUND[kind],g="oil-round-"+ ++rounds,edge=edgeOf(color),c=document.createElement("canvas").getContext("2d");c.fillStyle=color;c.fillRect(0,0,1,1);
+    const v=[...c.getImageData(0,0,1,1).data].slice(0,3),mix=(b,k)=>"rgb("+v.map(a=>Math.round(a+(b-a)*k)).join()+")",line=(paint,w)=>'<g fill="'+paint+'" stroke="'+paint+'" stroke-width="'+w+'" stroke-linejoin="round" stroke-linecap="round">'+art.body+"</g>";
+    const el=document.createElement("div");Object.assign(el.style,{position:"absolute",left:0,top:0,width:0,height:0,transformOrigin:"0 0"});
+    el.innerHTML='<svg data-art-mode="'+(kind==="hand"?"hand-grab":"arrow")+'" width="'+size+'" height="'+size+'" viewBox="'+-art.at[0]+' '+-art.at[1]+' 100 100" style="position:absolute;overflow:visible;left:'+-size*art.at[0]/100+"px;top:"+-size*art.at[1]/100+'px;filter:drop-shadow(0 '+size*.07+"px "+size*.085+'px rgba(20,30,60,.22))"><defs><linearGradient id="'+g+'" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="70" y2="97"'+(art.turn?' gradientTransform="rotate('+-art.turn+' 50 50)"':"")+'><stop offset="0" stop-color="'+mix(255,.38)+'"/><stop offset=".55" stop-color="'+mix(0,0)+'"/><stop offset="1" stop-color="'+mix(0,.14)+'"/></linearGradient></defs><g transform="translate('+-art.at[0]+' '+-art.at[1]+')'+(art.turn?' rotate('+art.turn+' 50 50)':"")+'">'+
+      line(edge,32)+line("url(#"+g+")",14)+(art.gaps?'<path d="'+art.gaps+'" fill="none" stroke="'+edge+'" stroke-width="5.4" stroke-linecap="round"/>':"")+(art.shine?'<path d="'+art.shine+'" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="6" stroke-linecap="round"/>':"")+"</g></svg>";
+    return el;
+  }
   function createOSCursor(host,opts={}){
     return createFigmaCursor(host,{variant:"macos",...opts,motionPhysics:true});
   }
@@ -810,6 +841,8 @@
     const el=box(host,{position:"absolute",left:0,top:0,width:0,height:0,pointerEvents:"none",zIndex:String(opts.zIndex??99)});
     Object.assign(el.dataset,{oilCursor:"1",cursorVariant:variant});
     const dot=variant==="ipados-dot",pixel=variant==="classic-mac"||variant==="win95",mac=variant==="macos";
+    // One colour for the arrow, the hands and the click ring. The pixel systems keep their own.
+    const paintOver=(mac||variant==="piko")&&opts.color!=null?opts.color:null,edge=paintOver&&edgeOf(paintOver);
     const piko=variant==="piko",unit=dot?(opts.diameter??opts.size??34)/24:pixel?size/16:piko?size/84:size/28;
     // The diagonal pen ends at the midpoint (20.2,-20.2) of its cap.
     // Scale along its axis, not the sides of the SVG bounding box.
@@ -864,7 +897,7 @@
       Object.assign(burst.style,{position:"absolute",left:"-50px",top:"-50px",overflow:"visible"});
       el.prepend(burst);
       svg(burst,"circle",{fill:"none",stroke:"#090a0c"});
-      for(let i=0;i<6;i++)svg(burst,"line",{stroke:opts.accent??"#00C4FF",transform:"rotate("+i*60+")"});
+      for(let i=0;i<6;i++)svg(burst,"line",{stroke:paintOver??opts.accent??"#00C4FF",transform:"rotate("+i*60+")"});
       ring.hidden=true;
     }
     const outgoing=icon.cloneNode(true);
@@ -928,7 +961,8 @@
           part.setAttribute("vector-effect","non-scaling-stroke");
         }
         ink.setAttribute("d",pen?"M3.8 -9 L9 -3.8 M14.4 -20 L20 -14.4":paths[mode]);
-        ink.setAttribute("stroke",pen?"#FFFFFF":mode==="text"?"#101114":"#0F172A");
+        ink.setAttribute("stroke",pen?"#FFFFFF":paintOver??(mode==="text"?"#101114":"#0F172A"));
+        if(paintOver)outline.setAttribute("stroke",pen?"#FFFFFF":edge);
         ink.setAttribute("stroke-width",pen?1.25:mode==="text"?2.3:1.65);
         return;
       }
@@ -947,7 +981,7 @@
         for(const part of [shape,creases]){
           part.setAttribute("d",part===shape?base:outline);
           part.setAttribute("transform","scale(0.109375) translate("+(-x)+" "+(-y)+")");
-          part.setAttribute("fill",part===shape?"#FFFFFF":"#0F172A");
+          part.setAttribute("fill",part===shape?paintOver??"#FFFFFF":edge??"#0F172A");
           part.setAttribute("stroke","none");
         }
         return;
@@ -959,8 +993,8 @@
       shape.setAttribute("d",paths[mode]);
       if(pixel||mac&&mode==="arrow"){
         const inverse=variant==="win95";
-        shape.setAttribute("fill",inverse?"#fff":"#000");
-        shape.setAttribute("stroke",inverse?"#000":"#fff");
+        shape.setAttribute("fill",inverse?"#fff":paintOver??"#000");
+        shape.setAttribute("stroke",inverse?"#000":edge??"#fff");
         shape.setAttribute("stroke-width",pixel?1:1.5);
         if(mac)shape.setAttribute("vector-effect","non-scaling-stroke");
         creases.setAttribute("d","");
@@ -968,14 +1002,14 @@
       }
       shape.removeAttribute("vector-effect");
       if(piko&&(mode==="arrow"||paths[mode]===fist)){
-        shape.setAttribute("fill",mode==="arrow"?"#070809":"white");
-        shape.setAttribute("stroke",mode==="arrow"?"white":"#070809");
+        shape.setAttribute("fill",paintOver??(mode==="arrow"?"#070809":"white"));
+        shape.setAttribute("stroke",edge??(mode==="arrow"?"white":"#070809"));
         shape.setAttribute("stroke-width",7);creases.setAttribute("d","");
         return;
       }
       const hand=Object.hasOwn(folds,mode);
-      shape.setAttribute("fill",hand?"#FFFFFF":mode==="arrow"?fill:"#0F172A");
-      shape.setAttribute("stroke",hand?"#0F172A":mode==="arrow"?stroke:"#FFFFFF");
+      shape.setAttribute("fill",paintOver??(hand?"#FFFFFF":mode==="arrow"?fill:"#0F172A"));
+      shape.setAttribute("stroke",edge??(hand?"#0F172A":mode==="arrow"?stroke:"#FFFFFF"));
       shape.setAttribute("stroke-width",hand?1.8:strokeWidth);
       creases.setAttribute("d",folds[mode]??"");
     }
@@ -1076,7 +1110,8 @@
         el.dataset.burstTheme=burstInk(target(clickTarget)??document.elementFromPoint(r.left+(clickPoint?.x??x)-x,r.top+(clickPoint?.y??y)-y));
       }else delete el.dataset.burstTheme;
       const light=el.dataset.burstTheme==="light";
-      ring.style.borderColor=light?"#fff":mac||pixel?"#070809":fill;
+      if(paintOver)Object.assign(ring.style,{borderWidth:"2px",boxShadow:"0 0 0 1px "+edge+",inset 0 0 0 1px "+edge});
+      ring.style.borderColor=paintOver??(light?"#fff":mac||pixel?"#070809":fill);
       const moving=flightDistance>220&&flightPhase>0&&flightPhase<1&&el.dataset.mode==="arrow"&&!(press>0||clickAge>=0&&clickAge<.13);
       const weight=moving?smooth(clamp(Math.min(flightPhase,1-flightPhase)*5)):0;
       rotation=piko&&!opts.motionPhysics?pikoAngle(vx,vy,+(paths[el.dataset.mode]===fist)):
@@ -1084,9 +1119,9 @@
       if(weight&&opts.flightScale!=null)baseScale*=mix(1,clamp(opts.flightScale,.94,1),weight);
       el.dataset.tiltDeg=rotation;
       if(piko){
-        burst.firstChild.setAttribute("stroke",light?"#fff":"#090a0c");
+        burst.firstChild.setAttribute("stroke",paintOver??(light?"#fff":"#090a0c"));
         const age=clickAge??(u>0?u*.30:Infinity),a=clamp(age/.30),r=28*Math.sqrt(a);
-        burst.style.opacity=String(age<0?0:(opts.motionPhysics ? .24 : 1)*(1-a));
+        burst.style.opacity=String(age<0?0:(paintOver ? .8 : opts.motionPhysics ? .24 : 1)*(1-a));
         burst.style.transform=clickPoint?"translate("+(clickPoint.x-x)+"px,"+(clickPoint.y-y)+"px)":"none";
         burst.firstChild.setAttribute("r",(light?16:6)+r);
         burst.firstChild.setAttribute("stroke-width",2.8*(1-a)+.7);
@@ -1100,7 +1135,7 @@
       setPressed(opts.motionPhysics&&el.dataset.mode==="pointer"&&(u>0||clickAge===0)?tap:press??Math.sin(Math.PI*u));
       const shift=clickPoint?"translate("+(clickPoint.x-x)+"px,"+(clickPoint.y-y)+"px) ":"";
       ring.style.transform=shift+"scale("+((light ? .8 : .35)+u)+")";
-      ring.style.opacity=String((opts.motionPhysics ? .24 : 1)*(clickAge!=null?(1-u)**2:4*u*(1-u)**2));
+      ring.style.opacity=String((paintOver ? .8 : opts.motionPhysics ? .24 : 1)*(clickAge!=null?(1-u)**2:4*u*(1-u)**2));
       const config=typeof tagText==="object"?tagText:null;
       const label=config?config.label:tagText;
       badge.hidden=!label;badge.textContent=label||"";
@@ -1364,7 +1399,7 @@
     setReveal(1);return {el,setReveal};
   }
   (root.OilKit||={}).createPhaseTimeline=createPhaseTimeline;
-  root.OilKit.canvas=Object.freeze({studioTilt,cameraDrift,applyStudioTilt,drawPikoCursor,createPikoCursor,createGrabCamera,createFigmaCursor,createOSCursor,resolveTargetPoint,createStickyNote,
+  root.OilKit.canvas=Object.freeze({edgeOf,roundArt,roundRing,studioTilt,cameraDrift,applyStudioTilt,drawPikoCursor,createPikoCursor,createGrabCamera,createFigmaCursor,createOSCursor,resolveTargetPoint,createStickyNote,
     createHighlighterBrush:(host,d,opts={})=>draw(host,d,opts,false),
     createOrganicConnector:(host,d,opts={})=>draw(host,d,opts,true)});
 })(typeof window==="undefined"?globalThis:window);

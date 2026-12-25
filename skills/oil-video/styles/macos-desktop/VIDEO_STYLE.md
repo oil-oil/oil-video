@@ -53,7 +53,7 @@ renderAt(0)
 </script>
 ```
 
-`D.point(秒, 元素或坐标, {click:true})` 带指针去别处，`D.work` 放桌面上的散东西，`D.dock.el` 可以藏起来。
+`D.point(秒, 元素或坐标, {click:true})` 带指针去别处，`D.work` 放桌面上的散东西，`D.dock.el` 可以藏起来。指针默认黑色，用户说换颜色才写 `S.desktop(document.body, {cursor:"#0A66FF"})`，箭头、手和点击的圈一起变。
 
 东西要像真被碰到：`D.tow(照片, {t:2, to:另一扇窗里的空位})` 叼过去，`D.tow("窗的编号", {t:1, to:[x,y]})` 拖整扇窗，下沿慢半拍。`D.toss` 甩开，`D.poke` 点一下会陷下去。
 
