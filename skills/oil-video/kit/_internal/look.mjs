@@ -6,6 +6,7 @@ import {existsSync,readFileSync,writeFileSync,mkdirSync,copyFileSync,renameSync,
 import {basename,dirname,extname,join,resolve} from "node:path";
 import {parseArgs} from "node:util";
 import {fileURLToPath} from "node:url";
+import {isMain} from "./is-main.mjs";
 import assets from "./local-assets.cjs";
 import {cpus} from "node:os";
 import {checkLanes,parallel} from "./check-pool.mjs";
@@ -511,5 +512,5 @@ export function reason(e){
   const text=part.filter(l=>l.trim()&&!/^\s+at /.test(l)).slice(0,14).join("\n").replace(/^(?:\w*Error: )+/,"").replace(/^renderAt t=[\d.]+ (?:\w*Error: )?/,"").slice(0,1400);
   return text+(page?`\n位置：${page[1]} 第 ${page[2]} 行`:"");
 }
-if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)||process.argv[1]?.endsWith("look.mjs"))
+if(isMain(import.meta))
   await main().catch(e=>{console.error("看片没有完成："+reason(e)+"\n"+"用 --help 看用法。这一步不影响交付。");process.exitCode=1});

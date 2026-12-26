@@ -5,6 +5,7 @@ import {createHash} from "node:crypto";
 import {appendFileSync,closeSync,existsSync,openSync,readFileSync,readSync,readdirSync,renameSync,statSync,unlinkSync,writeFileSync} from "node:fs";
 import {basename,dirname,extname,isAbsolute,join,relative,resolve,sep} from "node:path";
 import {pathToFileURL} from "node:url";
+import {isMain} from "./is-main.mjs";
 import {parseArgs} from "node:util";
 import external from "./run.cjs";
 import {showPage} from "./open-page.mjs";
@@ -171,7 +172,7 @@ export function buildBoard(project,out="board.html",{open="first",library=[],css
     next:opened?"画布已经打开。告诉用户：看看画面和口播，想改就在上面改，点右上角复制，粘贴回来。":before&&!want?"网页已经更新，请用户刷新画布。":"画布没有弹出来，把 page 的路径给用户。",
     ...(bare.length?{empty:`第 ${bare.join("、")} 幕画布上是空的，写上 use 或 see 再运行一次`}:{}),scenes:scenes.length,items:files_,unused:items.filter(i=>i.file&&!used.has(i.id)&&!source(i)).map(i=>i.id),missing:scenes.flatMap((s,n)=>s.need.map(x=>`第 ${n+1} 幕：${x}`)),noFile:lost,unreadable};
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
+if(isMain(import.meta)){
   try{
     const {values:v,positionals:[project,...rest]}=parseArgs({allowPositionals:true,options:{out:{type:"string",default:"board.html"},open:{type:"boolean"},"no-open":{type:"boolean"},help:{type:"boolean",short:"h"}}});
     if(v.help)console.log("node kit/oil.mjs board <PROJ> [--no-open | --open] [--out board.html]\n读 <PROJ>/board.json（或 分镜.md）和 assets/，写出素材和分镜在一起的网页，第一次会自动打开。--no-open 不打开，--open 再打开一次。写法见 references/board.md");

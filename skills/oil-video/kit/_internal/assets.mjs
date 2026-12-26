@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import {musicLibrary} from './audio-sources.cjs';
 import fs from 'node:fs';
-import {pathToFileURL} from 'node:url';
+import {isMain} from './is-main.mjs';
 import path from 'node:path';
 import {parseArgs} from 'node:util';
 import {local,hash,library} from './local-assets.cjs';
@@ -163,6 +163,6 @@ export function coverage(root,{vo,premix,dependencies=[]}={}){
  return {status:present?"verified":"unverified",scope:"local media requests, VO, premix and cue files",used,
    uncovered:used.filter(i=>!i.registered).map(i=>i.name)};
 }
-if(import.meta.url===pathToFileURL(process.argv[1]).href)
+if(isMain(import.meta))
 try{const r=run();console.log(JSON.stringify(r));if(r.ok===false)process.exitCode=1}
 catch(e){console.log(JSON.stringify({ok:false,error:e.message}));process.exitCode=1}

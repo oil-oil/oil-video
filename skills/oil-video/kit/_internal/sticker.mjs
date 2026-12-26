@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 把抠好的透明图做成贴图。原图不动，换一种效果重跑一次就行。只用出片本来就要的 Chrome，不装别的。
 import {readFileSync,writeFileSync} from "node:fs";
-import {pathToFileURL} from "node:url";
+import {isMain} from "./is-main.mjs";
 import {parseArgs} from "node:util";
 import {launchMutedChrome} from "./chrome-muted.mjs";
 import {boxBlur,cleanEdge} from "./pixels.mjs";
@@ -50,7 +50,7 @@ export async function makeSticker(src,look,opts={}){
   const url="data:image/png;base64,"+readFileSync(src).toString("base64"),b=await launchMutedChrome([]);
   try{await b.evaluate('window.photo="";0');for(let i=0;i<url.length;i+=4e6)await b.evaluate(`window.photo+=${JSON.stringify(url.slice(i,i+4e6))};0`);const r=await b.evaluate(`(${work})(window.photo,${JSON.stringify({look,...opts})},${cleanEdge},${boxBlur})`);if(r.fail)throw Error(r.fail);return {bytes:Buffer.from(r.png.split(",")[1],"base64"),width:r.w,height:r.h}}finally{await b.close()}
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+if(isMain(import.meta)){
   try{
     const {values:v,positionals:[src]}=parseArgs({allowPositionals:true,options:{look:{type:"string",default:"outline"},out:{type:"string"},ink:{type:"string"},edge:{type:"string"},seed:{type:"string"},shadow:{type:"boolean"},help:{type:"boolean",short:"h"}}});
     if(v.help||!src||!v.out)console.log(usage);

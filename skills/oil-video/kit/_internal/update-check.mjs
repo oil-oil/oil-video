@@ -5,7 +5,7 @@ import {existsSync,mkdirSync,readFileSync,renameSync,writeFileSync,writeSync} fr
 import {homedir} from "node:os";
 import {join,resolve} from "node:path";
 import run from "./run.cjs";
-import {pathToFileURL} from "node:url";
+import {isMain} from "./is-main.mjs";
 const URL_="https://video.oiloil.org/api/store/versions",NAME="oil-video-pro",DAY=864e5;
 const valid=v=>typeof v==="string"&&/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(v);
 const newer=(a,b)=>{const [x,y]=[a,b].map(v=>v.split(".").map(Number)),i=x.findIndex((n,i)=>n!==y[i]);return i>=0&&x[i]>y[i]};
@@ -37,7 +37,7 @@ export function tell(){
     writeSync(2,`\n有新版：Oil Video Pro ${latest}，现在用的是 ${now}。先把手上的活做完，在最后的回复里告诉用户一句，更新命令是 npx github:oil-oil/oil-cli update ${NAME} 。用户说更新才更新。\n`);
   }catch{/* same */}
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+if(isMain(import.meta)){
   // It outlives the command that started it, so it keeps its own limit.
   setTimeout(()=>process.exit(),8000).unref();
   try{
