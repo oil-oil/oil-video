@@ -22,13 +22,20 @@ export function frameCapture(b,duration,{meta,scale=1,allowSingle=true,recordFra
     });
     // On a newly navigated document the first surface can still contain
     // Chromium's provisional video color conversion even after seeked.
-    // Commit the surface once, then sample after the compositor refreshes.
-    // Never run the authored frame twice or write the warmup to the encoder.
+    // Under load the provisional conversion can last for more than one
+    // capture. Prime once, then compare successive post-refresh samples.
+    // Only the final sample goes to the encoder. Never replay renderAt.
+    let {data}=await capture();
     if(settleVideo&&index===0&&await b.evaluate("!!document.querySelector('video')")){
-      await capture();
-      await b.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
+      // Offline frames have vsync disabled. Give the compositor a real
+      // display interval as well. Bound retries for continuously moving CSS.
+      for(let pass=0;pass<4;pass++){
+        await b.evaluate("new Promise(resolve=>setTimeout(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))),16))");
+        const prior=data;
+        ({data}=await capture());
+        if(pass>0&&data===prior)break;
+      }
     }
-    const {data}=await capture();
     const received=timing&&performance.now();
     const bytes=Buffer.from(data, "base64");
     if(record)recordFrame(index,metrics);

@@ -7,7 +7,7 @@ metadata:
   oil_video_extension: true
   style_id: "freeform-canvas"
   base_skill: oil-video-v2
-  min_base_version: "9.12.0"
+  min_base_version: "9.13.0"
 ---
 
 # 无边白板
