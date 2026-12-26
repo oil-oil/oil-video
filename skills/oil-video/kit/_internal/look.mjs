@@ -11,8 +11,10 @@ import {cpus} from "node:os";
 import {checkLanes,parallel} from "./check-pool.mjs";
 import {FONT_OPT} from "./cmp.mjs";
 import {readFilm} from "./look-film.mjs";
-import {findPixels,findRims,findTracks,findGround,findSound,findPace,turns,merge,KINDS} from "./look-find.mjs";
+import {findPixels,findRims,findTracks,findGround,dragPhases,findSound,findPace,turns,merge,KINDS} from "./look-find.mjs";
 import {soundPicture,soundReport} from "./look-sound.mjs";
+import {extra} from "./extras.mjs";
+import {plan} from "./build-board.mjs";
 import {inspectSeams} from "./look-seams.mjs";
 
 const run=execFile,big={maxBuffer:1024**3};
@@ -175,6 +177,7 @@ function choose(f,fps,count){
   const spread=(x,y,n)=>Array.from({length:n},(_,i)=>Math.round(x+(y-x)*i/Math.max(1,n-1)));
   const lead=f.kind==="sound"?7:f.box?11:12;
   if(f.kind==="bare")return (f.times??[f.at]).slice(0,5).flatMap(t=>[at(t),at(t+.8)]);
+  if(f.kind==="drag")return f.times.slice(0,4).flatMap(t=>[at(t-.32),at(t-.14),at(t+.1)]);
   if(f.kind==="swap")return (f.times??[f.at]).slice(0,5).flatMap(t=>[at(t-.7),at(t+.7)]);
   if(f.times)return f.times.slice(0,6).flatMap(t=>[at(t)-1,at(t)]);
   if(f.kind==="jump"||f.kind==="back"||f.kind==="cut"){const n=f.box?3:4;return spread(at(f.at)-(n>3?2:1),at(f.at)+1,n);}
@@ -204,6 +207,22 @@ async function contactScan(proj,opts,map,end,fps){
   if(!result.both)result.lines.push("未同时取得光标与字幕的可见位置，无法判断是否重叠");
   return result;
 }
+async function openingCheck(info,proj,dir,tag,story){
+  const match=await extra("opening",story,json(join(proj,"assets.manifest.json"))?.items??[]);
+  if(!match)return;
+  const captions=json(join(proj,"captions.json"));
+  const mention=captions?.caps?.find(c=>c.text.toLowerCase().replace(/[\s_.-]+/g,"").includes(match.key));
+  const frames=[0];
+  const at=Math.round(mention?.start*info.fps);
+  if(at>0&&at<info.frames)frames.push(at);
+  const image=join(dir,tag+"00-opening.jpg"),page=join(dir,tag+"00-opening.html");
+  await sheet(info,frames,image,{row:true});
+  const label=frames.length===2?"首帧与首次提及产品的字幕起点":"首帧";
+  writeFileSync(page,`<!doctype html><meta charset="utf-8"><title>开场复核</title>
+    <style>body{font:16px system-ui;margin:5vw}main{display:flex;gap:3vw;align-items:center}img{max-width:100%;display:block;margin:12px 0}section:last-child{width:18vw;flex:none}</style>
+    <main><section>${label}<img src="${basename(image)}"></section><section>素材库候选图标<img src="${match.src}"></section></main>`);
+  return match.note+" "+page;
+}
 async function watch(video,proj,opts,dir,tag=""){
   const info=probe(video),started=performance.now();
   mkdirSync(dir,{recursive:true});
@@ -211,6 +230,11 @@ async function watch(video,proj,opts,dir,tag=""){
   const past=proj&&(json(join(dir,"events.json"))||json(join(proj,"out/events.json")))?.timeMap;
   if(past&&past.sha256===sha(video))Object.assign(map,{start:past.start??0,slow:past.slow??1,width:past.stageWidth??info.width,height:past.stageHeight??info.height});
   else if(past&&proj&&Math.abs(past.width/past.height-info.width/info.height)<.01)Object.assign(map,{width:past.stageWidth??info.width,height:past.stageHeight??info.height});
+  let story;
+  if(proj&&map.start===0&&map.slow===1&&!opts.range&&["board.json","分镜.md","storyboard.md","脚本.md"].some(f=>existsSync(join(proj,f))))try{
+    story=plan(proj);
+    const hint=await openingCheck(info,proj,dir,tag,story);if(hint)notes.push(hint);
+  }catch(e){notes.push("开场素材没能核对。"+String(e.message).slice(0,120))}
   const over=join(dir,tag+"00-overview.jpg");
   const s=await scan(info,over,proj);
   let track=null;
@@ -239,7 +263,19 @@ async function watch(video,proj,opts,dir,tag=""){
   if(track)for(const part of track.parts){const r=findTracks(part,map,s,info);found.push(...r.found);moves.push(...r.moves);}
   if(proj&&map.start===0&&map.slow===1)try{
     const {stdout}=await run(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),proj,"--fps","60","--entry",opts.entry,"--width",String(map.width),"--height",String(map.height),"--inspect",JSON.stringify({mode:"ground"})],big),g=JSON.parse(stdout);
-    if(g&&Math.abs(g.duration-info.duration)<.2)found.push(...findGround(g));
+    if(g&&Math.abs(g.duration-info.duration)<.2){
+      const phases=dragPhases(g);
+      found.push(...findGround(g,phases));
+      const planned=story?.scenes.filter(s=>/(?:拖[动拽]?(?:画布|白板|到下一块|到下一区)|paper\.board\s*\()/.test([s.move,s.see].join(" "))).length;
+      if(planned){
+        if(phases.length<planned)notes.push("分镜有 "+planned+" 幕写了拖画布，实测只看到 "+phases.length+" 次抓住纸张、带动点阵再松手滑行。请核对换区，用 paper.board({t, by:me})。");
+        if(phases.length){
+          const file=join(dir,tag+"00-drag.jpg");
+          await sheet(info,phases.slice(0,4).flat().map(t=>Math.round(t*info.fps)),file);
+          notes.push("对照抓住、带动、松开三格 "+file);
+        }
+      }
+    }
   }catch(e){notes.push("画布怎么换话题没有查成。"+String(e.stderr||e.message).trim().split("\n").at(-1).slice(0,160))}
   // The moves a style made are on record. A long wait after the last one is worth a look, even over a drifting ground.
   if(proj&&map.start===0&&map.slow===1){

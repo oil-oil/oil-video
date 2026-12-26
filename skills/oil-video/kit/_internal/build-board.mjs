@@ -8,6 +8,7 @@ import {pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
 import external from "./run.cjs";
 import {showPage} from "./open-page.mjs";
+import {openingLogo} from "./board-review.mjs";
 import {extra} from "./extras.mjs";
 
 const IMAGE=/\.(png|jpe?g|webp|gif|avif)$/i,VIDEO=/\.(mp4|mov|webm|m4v)$/i,SOUND=/\.(wav|mp3|m4a|aac|ogg|flac)$/i,LABEL={cut:"抠好的图",logo:"Logo",shot:"图片和截图",alpha:"透明视频",clip:"视频和录屏",sound:"声音"};
@@ -36,7 +37,7 @@ export function readPlan(md){
   out.ratio=md.match(/(?<![\d:])(16:9|9:16|3:4|4:3|4:5|1:1)(?![\d:])/)?.[1];out.scenes=full.map(({mark,...s},n)=>({...s,title:s.title||(s.text?.[0]??s.see??s.say??"第 "+(n+1)+" 幕").split(/[，。；,;\n]/)[0].slice(0,16)}));return out;
 }
 const EXAMPLE='{"title":"片名","ratio":"16:9","scenes":[{"title":"这一幕讲什么","say":"口播","text":["画面上的字"],"see":"看到什么","use":["素材文件名",{"id":"另一样","x":0.5,"y":0.1,"w":0.4}]}]}';
-function plan(root){
+export function plan(root){
   const file=join(root,"board.json"),md=PLANS.map(f=>join(root,f)).find(existsSync);let said;
   if(existsSync(file)){try{said=JSON.parse(readFileSync(file,"utf8"))}catch(e){throw Error("board.json 读不出来："+e.message)}}
   else if(md){said=readPlan(readFileSync(md,"utf8"));if(!said.scenes.length)throw Error(basename(md)+" 里没认出分镜。一幕写一个小标题，下面写“口播：”“画面上的字：”“画面：”“素材：”，或者写成 board.json："+EXAMPLE)}
@@ -150,7 +151,10 @@ export function buildBoard(project,out="board.html",{open="first",library=[],css
   });
   const [rw,rh]=String(said.ratio??"16:9").split(":").map(Number);
   const data={title:said.title??basename(root),ratio:[rw,rh],items,all:[said.all??[]].flat().map(id=>find(id)?.id).filter(Boolean),scenes,source:said.source,project:basename(root)};
-  if(Array.isArray(library)&&library.length)data.library=library;
+  if(Array.isArray(library)&&library.length){
+    data.library=library;
+    data.opening=openingLogo(data,library,listed);
+  }
   data.key=createHash("sha256").update(JSON.stringify([data.title,scenes])).digest("hex").slice(0,16);
   const here=f=>readFileSync(new URL("../templates/"+f,import.meta.url)),safe=s=>s.replaceAll("<","\\u003c").replaceAll("\u2028","\\u2028");
   const html=here("board.html").toString("utf8").replaceAll("__LOGO__",()=>here("brand.png").toString("base64")).replace("__TITLE__",()=>data.title.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[c])).replace("/*UI*/",()=>here("ui.css").toString("utf8"))
@@ -163,7 +167,7 @@ export function buildBoard(project,out="board.html",{open="first",library=[],css
   // 抠图前的原照片、加效果前的那一张，用的是它们做出来的成品，不算没用上
   const step=new Set(listed.flatMap(i=>[i.cutOf,i.styledOf]).filter(Boolean)),source=i=>listed.some(l=>step.has(l.id)&&resolve(root,l.localPath??"")===resolve(root,i.file));
   const linked=items.filter(i=>i.playback).map(i=>i.file);
-  return {ok:true,opened,page,...(why?{notOpened:why}:{}),...(linked.length?{linked,preview:"预览大文件时请保留网页和素材的相对位置"}:{}),
+  return {ok:true,opened,page,...(data.opening?{opening:data.opening.note}:{}),...(why?{notOpened:why}:{}),...(linked.length?{linked,preview:"预览大文件时请保留网页和素材的相对位置"}:{}),
     next:opened?"画布已经打开。告诉用户：看看画面和口播，想改就在上面改，点右上角复制，粘贴回来。":before&&!want?"网页已经更新，请用户刷新画布。":"画布没有弹出来，把 page 的路径给用户。",
     ...(bare.length?{empty:`第 ${bare.join("、")} 幕画布上是空的，写上 use 或 see 再运行一次`}:{}),scenes:scenes.length,items:files_,unused:items.filter(i=>i.file&&!used.has(i.id)&&!source(i)).map(i=>i.id),missing:scenes.flatMap((s,n)=>s.need.map(x=>`第 ${n+1} 幕：${x}`)),noFile:lost,unreadable};
 }

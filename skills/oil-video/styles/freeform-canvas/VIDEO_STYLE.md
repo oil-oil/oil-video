@@ -83,7 +83,11 @@ paper.go([{t:40, to:b, by:me}])           // 拖回去看。第一块是 paper
 paper.go([{t:52, to:[paper, b]}])         // 退远，几块一起看
 ```
 
-新的一块先放好东西，不写 `t`，拖过去就看得见，不能只有标题。相邻两块换个摆法。字幕放在画布外面，画布走，它不动。
+新的一块先放好东西，不写 `t`，拖过去就看得见，不能只有标题。相邻两块换个摆法。人像和字幕放在画布外面。把每一块的内容挂在它自己的 `el` 下，点阵与内容才会一起走。
+
+`paper.width` 和 `paper.height` 是当前画幅的一屏纸面尺寸，4:3 为 1440 × 1080，3:4 为 1080 × 1440。换画幅时按这两个数重新排。默认会挑空白抓住，挡到出镜或输入框时按该画幅给 `board` 加 `hold:[.7,.4]`，表示从屏幕宽七成、高四成的位置抓起。
+
+用 `look 成片.mp4 工程目录` 看换区。对照抓住、带动、松开三格，手握住时纸张和点阵要跟手，放开后纸张继续滑一小段。只在一块里看近看远用 `paper.go`，不用拖。
 
 ## 画得好看
 
@@ -121,7 +125,7 @@ S.button(paper, {x, y, w, logo:"assets/logo.svg", says:["三份资料", "正在�
 #wall *{position:absolute;white-space:nowrap}img{object-fit:cover;border-radius:6px}
 </style><body>
 <script src="/__kit__/oil-runtime.js"></script><script src="oil-style.js"></script><script>
-const S = OilKit.styled, paper = S.sheet(document.body), me = S.hand(document.body)   // 一张画布，一只手。1920×1080 是一屏
+const S = OilKit.styled, paper = S.sheet(document.body), me = S.hand(document.body)   // 一张画布，一只手。当前一屏是 paper.width × paper.height
 const V = innerHeight > innerWidth, COLS = V ? 5 : 7, W = V ? 184 : 232, H = V ? 184 : 142, GAP = 16
 const pic = n => `/__kit__/wallpapers/${n}.jpg`                                       // 占位的图。换成你画的、生成的，或用户给的
 const rest = ["hills-haze", "petal-blush", "silk-blueorange", "arc-mint", "fold-lilac", "hills-night", "silk-tahoe", "waves-arctic", "fold-tide", "arc-blue", "ribbon-graphite"]

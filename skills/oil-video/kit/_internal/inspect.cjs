@@ -161,13 +161,14 @@ function installGround(){
     const shots=[];
     for(const [t,meta] of list){
       await window.__oilFrame(t,meta);
-      const shot=[],hands=[],lines=[],fills=[];
+      const shot=[],hands=[],lines=[],fills=[],grips=[];
       (function walk(el,op){
         if(/^(script|style|link|template|defs)$/.test(el.localName)||el.dataset?.oilOverlay!=null||el.dataset?.role==="subtitle"||el.dataset?.layer==="subtitle")return;
         const cs=getComputedStyle(el);if(cs.display==="none")return;
         op*=+cs.opacity;if(op<.05)return;
         const shown=cs.visibility!=="hidden";
-        if(hand(el)){if(shown){const r=el.getBoundingClientRect();hands.push([r.x,r.y])}return}
+        if(hand(el)){if(shown){const r=el.getBoundingClientRect();hands.push([r.x,r.y]);
+          if(el.dataset.mode==="hand-grab"&&el.dataset.held!=="false"&&r.x>=0&&r.x<innerWidth&&r.y>=0&&r.y<innerHeight)grips.push([r.x,r.y])}return}
         const words=[...el.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).join(" ").trim(),media=/^(img|video|canvas)$/.test(el.localName);
         if(shown&&(media||words)){
           let r=el.getBoundingClientRect();
@@ -184,7 +185,20 @@ function installGround(){
         if(shown&&/^(path|line|polyline)$/.test(el.localName)&&(el.getAttribute("stroke")??"none")!=="none"){const r=el.getBoundingClientRect();if(r.width+r.height>20)lines.push([Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)])}
         for(const c of el.children)walk(c,op);
       })(document.body,1);
-      shots.push({t,shot,hands,lines,fills});
+      const sheet=document.querySelector("[data-oil-paper]"),dots=sheet?.previousElementSibling;
+      let paper;
+      if(sheet){
+        const m=new DOMMatrix(getComputedStyle(sheet).transform);
+        let synced=true;
+        if(dots?.dataset.oilDots==="true"){
+          const style=getComputedStyle(dots),pair=x=>x.split(",").at(-1).trim().split(/ +/).map(parseFloat);
+          const [dx,dy]=pair(style.backgroundPosition),[gap]=pair(style.backgroundSize);
+          const error=v=>Math.abs(v-Math.round(v/gap)*gap);
+          synced=error(m.e-dx)<1&&error(m.f-dy)<1;
+        }
+        paper={x:m.e,y:m.f,z:m.a,synced};
+      }
+      shots.push({t,shot,hands,grips,paper,lines,fills});
     }
     return shots;
   };

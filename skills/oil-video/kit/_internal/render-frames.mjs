@@ -68,7 +68,7 @@ export async function encodeFrames({
   const FPS=fpsNum/fpsDen;
   const ffArgs = [
     "-y", "-v", "error",
-    "-f", "image2pipe", "-vcodec", usePngPipe ? "png" : "mjpeg", "-r", fpsNum+"/"+fpsDen, "-i", "pipe:0",
+    "-f", "image2pipe", "-vcodec", usePngPipe ? "png" : "mjpeg", "-r", (host?.paired?2:1)*fpsNum+"/"+fpsDen, "-i", "pipe:0",
   ];
   if (audioPath) {
     if (audioStartT > 0) ffArgs.push("-ss", audioStartT.toFixed(4));

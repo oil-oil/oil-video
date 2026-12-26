@@ -83,6 +83,8 @@ OilStyle.define({
           if(body){n.p=[body.x,body.y];art.style.transform=K.acting.matrix(body)}el.style.display=grip?"none":"";fist.el.style.display=grip?"":"none";el.style.transform=`translate(${n.p[0].toFixed(1)}px,${n.p[1].toFixed(1)}px)`;ring.el.style.scale="1";art.style.scale=`${(1-.08*dip).toFixed(3)} ${(1-.17*dip).toFixed(3)}`;
           const tap=stops.findLast(s=>s.press&&t>=s.t&&t<s.t+.3);if(tap){const [x,y]=spot(tap,Math.min(t,end(tap)));ring.show((t-tap.t)/.3,x-n.p[0],y-n.p[1])}else ring.show(null);
           if(grip){
+            // 手形会在松开后多留一瞬，验收时要分清这一瞬已经不再抓着纸。
+            fist.el.dataset.held=String(!!held);
             // 抓上去捏紧一下，拖着走时往后仰一点，越快越仰。停住就正回来
             const v=q=>{const a=api.at(q-.02)?.p,b=api.at(q)?.p;return a&&b?(b[0]-a[0])/.02:0};let lean=0,sum=0;for(let i=0;i<8;i++){const w=Math.exp(-i*.35);sum+=w;lean+=w*Math.tanh(v(t-i*.02)/(1500*u))}
             const hold=held?1:0,bite=held?Math.sin(Math.PI*seg(t,n.s.t,.16)):0;
@@ -92,10 +94,10 @@ OilStyle.define({
     },
     // 一件真材质的东西，透明底，直接摆在画布上。做法在公共工具里，见 OilKit.solid
     solid({K},...args){if(!K.solid)throw Error("S.solid 要新一点的 Oil Video，先更新 oil-video-v2");return K.solid(...args)},
-    // 一张没有边的纸。往 paper.el 里放东西，坐标是纸上的像素，1920×1080 正好一屏（竖屏 1080×1920）。
+    // 一屏的短边是 1080 个纸面单位，长边随画幅。
     sheet({K,timed,later,clamp,lerp,seg,curves,tug,smooth,sheets,after},host,{dots=true}={}){
-      const V=innerHeight>innerWidth,W=V?1080:1920,H=V?1920:1080,f=innerWidth/W,el=document.createElement("div"),back=document.createElement("div"),moves=[],acts=[],boards=[],grabs=[],aims=[],seats=[];
-      Object.assign(back.style,{position:"absolute",inset:0,background:"#fff"});Object.assign(el.style,{position:"absolute",left:0,top:0,width:W+"px",height:H+"px",transformOrigin:"0 0"});host.append(back,el);
+      const f=Math.min(innerWidth,innerHeight)/1080,W=innerWidth/f,H=innerHeight/f,el=document.createElement("div"),back=document.createElement("div"),moves=[],acts=[],boards=[],grabs=[],aims=[],seats=[];
+      Object.assign(back.style,{position:"absolute",inset:0,background:"#fff"});Object.assign(el.style,{position:"absolute",left:0,top:0,width:W+"px",height:H+"px",transformOrigin:"0 0"});host.append(back,el);el.dataset.oilPaper="";back.dataset.oilDots=String(dots);
       const view=t=>{let c={x:0,y:0,z:1};for(const m of moves){if(t<=m.t)break;const k=m.pull?m.pull.at(t-m.t)/m.d:curves.flow(seg(t,m.t,m.dur)),u=m.pull?seg(t,m.t,m.pull.off):0,b=m.bow?m.bow*16*u*u*(1-u)*(1-u):0;
         // 看近看远时，要看的那样东西一直待在路上，不会先甩出画面再回来
         if(m.aim&&Math.abs(1/c.z-1/m.z)>1e-3){const z=Math.exp(lerp(Math.log(c.z),Math.log(m.z),k)),w=(1/z-1/c.z)/(1/m.z-1/c.z);c={x:lerp(c.x,m.x,w),y:lerp(c.y,m.y,w),z};continue}
@@ -104,7 +106,7 @@ OilStyle.define({
       let drawn=null;sheets.set(el,(p,t)=>drawn===null||t===drawn?p:toWorld(onWorld(p,drawn),t));
       // 纸上的一块地方，坐标从它自己的左上角算。整张纸就是从 0,0 起的那一块，放东西的办法都一样
       const wide=W,tall=innerHeight/f,seat=(el,ox,oy)=>{const toScreen=([x,y],t)=>toWorld([x+ox,y+oy],t),toPaper=(p,t)=>{const [x,y]=onWorld(p,t);return [x-ox,y-oy]},within=K.acting?.within(el);
-      const api={el,x:ox,y:oy,view,toScreen,toPaper,act:f=>acts.push(f),
+      const api={el,width:W,height:H,x:ox,y:oy,view,toScreen,toPaper,act:f=>acts.push(f),
         // 手松开、走过去、再拖一样进来，将近一秒，这一秒新地方是空的。所以刚拖到就要放的第一样由画布直接带过来，之后的才由手放。
         // 那边已经摆着别的大件就不用带。摆没摆要等页面都写完才知道，所以先登记，第一次渲染时再定，见 settle
         lead(t){if(this.still===undefined||t===undefined||t>this.still+.35)return null;const c={t,yes:false,on:()=>c.yes};(this.early??=[]).push(c);return c},

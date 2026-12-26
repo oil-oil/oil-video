@@ -90,6 +90,8 @@ button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 .paper{position:relative;padding:16px 20px 20px;background:linear-gradient(315deg,transparent 21px,var(--c) 21.500px)}
 .paper::after{pointer-events:none;content:"";position:absolute;right:0;bottom:0;width:30px;height:30px;background:linear-gradient(315deg,transparent 50%,var(--f) 50%);border-top-left-radius:9px}
 .memo{--c:#FFF3C2;--f:#F6E08E}.memo h3{color:#7C6517}
+.opening{display:flex;align-items:center;gap:12px;font-size:16px;line-height:1.55;background:#eef7ff;padding:12px;border-radius:8px}
+.opening img{object-fit:contain;width:65px;height:65px}.opening figure{margin:0;flex:none;font-size:13px;text-align:center}.opening .sketch{width:100px}
 .note{--c:#FFD9E4;--f:#F2AFC3}
 .note.bare:not(.chosen){display:none}
 .scene.chosen .note.bare:not(.chosen){display:flex;width:fit-content;align-items:center;gap:8px;cursor:pointer;padding:4px 10px;color:#265480;background:#EEF6FF;border-radius:8px}
@@ -333,9 +335,15 @@ function arrange(s){
 const pct=r=>`left:${r.x/CW*100}%;top:${r.y/CH*100}%;width:${r.w/CW*100}%;height:${r.h/CH*100}%`,EDIT='tabindex="0" role="button" spellcheck="false"';
 function sceneHTML(s,n){
   const spots=arrange(s),old=was(s.id),part=(k,label,cls,hint)=>`<div class="part ${cls}${s[k]!==old[k]?" changed":""}"><h3>${label}</h3><p ${EDIT} data-text="${k}" data-hint="${hint}" aria-label="第 ${n+1} 幕${label}">${esc(s[k])}</p></div>`;
+  let hint="";
+  if(!n&&B.opening&&!s.use.some(u=>u.id===B.opening.id)){
+    const ref=B.opening.mention>0&&B.scenes[B.opening.mention].use.find(u=>["shot","cut"].includes(item.get(u.id)?.kind));
+    const sketch=ref?`<figure><img class="sketch" src="${esc(item.get(ref.id).src)}" alt=""><figcaption>首次提及 · 分镜</figcaption></figure>`:"";
+    hint=`<div class="opening">${sketch}<figure><img src="${esc(item.get(B.opening.id).src)}" alt=""><figcaption>候选图标</figcaption></figure><span>${esc(B.opening.note)}</span></div>`;
+  }
   return `<div class="head"><span class="n">${n+1}</span><span class="t${s.title!==old.title?" changed":""}" ${EDIT} data-text="title" aria-label="第 ${n+1} 幕标题">${esc(s.title)}</span></div>
   <div class="frame" style="aspect-ratio:${B.ratio[0]}/${B.ratio[1]}">${s.use.map(u=>{const i=item.get(u.id);return i.kind==="sound"?"":`<button class="put ${i.kind}" data-item="${esc(u.id)}" style="${pct(spots.get(u.id))}" aria-label="${esc(i.name)}"><img src="${esc(picture(u))}" alt="" draggable="false"></button>`}).join("")}${s.need.map((x,i)=>`<div class="need${spots.get("need:"+i).h<60?" thin":""}" data-need="${i}" style="${pct(spots.get("need:"+i))}"><small>还缺</small>${esc(x)}</div>`).join("")}<div class="sounds">${s.use.map(u=>item.get(u.id)).filter(i=>i.kind==="sound").map(i=>`<button class="put sound" data-item="${esc(i.id)}">${PLAY}${esc(i.name)}</button>`).join("")}</div>${s.use.length||s.need.length?"":`<div class="empty"><span>${esc(s.see||"还没有素材")}</span></div>`}</div>
-  <div class="side">${part("say","口播","say paper memo","这一幕不说话")}<div class="words">${part("text","画面上的字","text","没有字")}${part("see","看到","minor","还没写")}${part("move","在动","minor","还没写")}<div class="part note paper${s.note?"":" bare"}"><p ${EDIT} data-text="note" data-hint="写意见" aria-label="第 ${n+1} 幕的意见">${esc(s.note)}</p></div></div></div>`;
+  <div class="side">${part("say","口播","say paper memo","这一幕不说话")}<div class="words">${hint}${part("text","画面上的字","text","没有字")}${part("see","看到","minor","还没写")}${part("move","在动","minor","还没写")}<div class="part note paper${s.note?"":" bare"}"><p ${EDIT} data-text="note" data-hint="写意见" aria-label="第 ${n+1} 幕的意见">${esc(s.note)}</p></div></div></div>`;
 }
 const usageHTML=w=>`<span class="where">${w.map(n=>`<span data-jump="${n}">${n+1}</span>`).join("·")}</span>`;
 const chipHTML=i=>{const w=where(i.id),all=B.all.includes(i.id);return `<div class="chip ${i.kind}" role="button" tabindex="0" data-item="${esc(i.id)}" aria-label="${esc(i.name)}"><span class="pic">${i.kind==="sound"?wave(i):`<img src="${esc(library.has(i.id)?picture(firstUse(i.id)):i.src)}" alt="" draggable="false">`}</span><span class="name">${esc(i.name)}</span>${all?'<span class="where idle">全片</span>':w.length?usageHTML(w):""}</div>`};

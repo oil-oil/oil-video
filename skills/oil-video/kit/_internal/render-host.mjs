@@ -26,6 +26,7 @@ export function checkHost(layer){
     throw Error("Presenter or mask changed during render");
 }
 export function withHost(args,layer,pageFilter,hasAudio,start,rate){
+  if(layer.paired)return layer.compose(args,pageFilter,start,rate);
   const host=hasAudio?2:1,[x,y,w,h]=layer.box;
   // Seek on the original timeline, including the shard offset. Map only the
   // explicit soundtrack. Audio in the presenter recording is never mixed in.

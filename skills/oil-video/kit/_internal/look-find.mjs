@@ -11,6 +11,7 @@ export const KINDS={
   jump:{name:"一帧突变",weight:9,why:"用 t 大于某个时刻直接切换了样式、显示或位置，中间没有过程",fix:"给这个变化一段 0.15 到 0.4 秒的过程，或让它从已有的东西里长出来。补的是过程，动作的大小和快慢别减",ok:"有意的一记快切、闪一下、砸下来，原速看着有力就留着"},
   back:{name:"倒流",weight:9.5,why:"下一段用了变化之前的旧状态起步",fix:"让后一段接着前一段的结束状态往下走"},
   cut:{name:"整屏硬切",weight:4,why:"两幕之间没有任何东西承接",fix:"找一件两幕都有的东西，让它带着换过去，别改成淡入淡出",ok:"有意卡在重音上的剪辑，前后视线落点一致"},
+  drag:{name:"换区没看见手拖画布",weight:10,why:"只有内容在平移，或手、点阵和纸张没有一起走",fix:"用 paper.board({t, by:me}) 换区，逐格看抓住、带动和松手滑行。字幕与人像留在屏幕坐标",ok:"有意让镜头自行平移，或只是局部推拉"},
   swap:{name:"整屏原地换掉",weight:10,why:"每个话题各写了一页，到点换掉或淡掉，画布自己没有动",fix:"把新话题放到画布的另一块地方，换话题时用手把画布拖过去，旧内容留在原处。一行就够：paper.board({t, by:me})，见风格说明",ok:"片尾清场，或口播就在说“全部推倒重来”"},
   bare:{name:"拖过去是空的",weight:7,why:"新地方只写了标题，主角等画布停稳才开始进场",fix:"把这一块的主角先摆在那边，不写 t，画布一拖就露出来。讲到别的再由手添",ok:"有意留一拍白，等下一句话"},
   sprout:{name:"东西自己冒了出来",weight:6,why:"到点改了显示或透明度，没有手去放，旁边也没有东西带它",fix:"让手拖进来或点出来，或跟着旁边的动作一起出：paper.put(元素, {t, by:me})",ok:"数字、对勾这类跟着结果变的小东西"},
@@ -482,9 +483,28 @@ export function findTracks(track,map,s,info){
   }
   return {found:out,moves,canvas};
 }
-// On one canvas a subject changes by travelling. Told from where the content itself stood before,
-// during and after, so a drag, a camera move and a hand-written pan all count alike.
-export function findGround(g){
+// These three times come from observed positions, including for a board
+// that contains a single image and has no text to track.
+export function dragPhases({shots,width,height}){
+  const min=Math.min(width,height)*.01,phases=[];
+  let held;
+  for(let i=1;i<shots.length;i++){
+    const a=shots[i-1],b=shots[i],p=a.paper,q=b.paper;
+    if(!p?.synced||!q?.synced||Math.abs(q.z/p.z-1)>.002){held=null;continue}
+    const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy);
+    if(b.grips.length){
+      if(d>min&&a.grips.some(([x,y])=>b.grips.some(([u,v])=>Math.hypot(u-x-dx,v-y-dy)<3))){
+        held={from:held?.from??a.t,to:b.t};
+      }else if(d>min)held=null;
+    }else{
+      if(held&&d>min)phases.push([held.from,held.to,b.t]);
+      held=null;
+    }
+  }
+  return phases;
+}
+// Subject turnover distinguishes changing places from moving a local object.
+export function findGround(g,phases=g?.shots?.length?dragPhases(g):[]){
   if(!g?.shots?.length)return [];
   const {rate,width:W,height:H,shots,items}=g,out=[],n=shots.length,size=Math.min(W,H),reach=Math.round(rate*.9);
   const inside=([,x,y,w,h,op])=>op>=.5&&x+w*.5>0&&x+w*.5<W&&y+h*.5>0&&y+h*.5<H,by=shots.map(s=>new Map(s.shot.map(r=>[r[0],r]))),seen=shots.map(s=>new Set(s.shot.filter(inside).map(r=>r[0])));
@@ -503,6 +523,34 @@ export function findGround(g){
       const lo=Math.max(0,from-reach),hi=Math.min(n-1,to+reach),moved=l=>l.filter(id=>far(id,lo,hi)>size*.3).length/l.length;
       turns.push({at:shots[mid].t,start:shots[from].t,end:shots[to].t,old,next,still:Math.max(moved(old),moved(next))<.5});
     }
+  }
+  // A change of subjects is not itself a drag. Measure the actual grip
+  // against paper translation and check for travel after release. Ignore zooms.
+  const missed=[];
+  for(const t of turns.filter(t=>!t.still)){
+    const lo=Math.max(0,Math.round(t.start*rate)-reach),hi=Math.min(n-1,Math.round(t.end*rate)+reach);
+    const segment=shots.slice(lo,hi+1),paper=segment.map(s=>s.paper).filter(Boolean);
+    if(!paper.length||paper.some(p=>Math.abs(p.z/paper[0].z-1)>.025))continue;
+    const delta=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
+    let slide=false;
+    for(let i=1;i<segment.length;i++){
+      const a=segment[i-1],b=segment[i],p=a.paper,q=b.paper;
+      if(!p||!q)continue;
+      const distance=delta(p,q);
+      // Only flag a whole-set translation. A local object growing in place
+      // can move its top-left by a large distance without changing subjects.
+      const travel=t.old.concat(t.next).filter(id=>{
+        const a=by[i+lo-1].get(id),b=by[i+lo].get(id);
+        return a&&b&&a[5]>.25&&b[5]>.25&&Math.abs(b[3]-a[3])<3&&Math.hypot(b[1]-a[1],b[2]-a[2])>size*.045;
+      });
+      if(travel.length>=2||distance>size*.08){slide=true;break}
+    }
+    if(slide&&!phases.some(([,at])=>at>=shots[lo].t&&at<=shots[hi].t))missed.push(t);
+  }
+  if(missed.length){
+    const t=missed[0];
+    out.push({kind:"drag",sure:false,at:t.at,start:t.start,end:t.end,size:.9,who:"整块画布",times:missed.map(t=>t.at),
+      what:"有 "+missed.length+" 次换区没量到可见抓手与纸张、点阵同步移动后松手滑行，约在 "+missed.slice(0,8).map(t=>t.at.toFixed(1)).join("、")+" 秒"});
   }
   const still=turns.filter(t=>t.still);
   if(still.length){
