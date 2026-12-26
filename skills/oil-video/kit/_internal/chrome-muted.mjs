@@ -25,7 +25,7 @@ export function browserPath(platform = process.platform, env = process.env, exis
   throw new Error("未找到浏览器。" + windowsHelp);
 }
 
-export async function launchMutedChrome(errors = [],{mediaChecks=false,reference=false,patience}={}) {
+export async function launchMutedChrome(errors = [],{mediaChecks=false,reference=false,offlineFrames=false,patience}={}) {
   const networkErrors=[];
   const cdpTimeout = Number(process.env.OIL_VIDEO_CDP_TIMEOUT_MS || 30000);
   const exe = browserPath();
@@ -35,6 +35,9 @@ export async function launchMutedChrome(errors = [],{mediaChecks=false,reference
     exe,
     [
       "--headless=new",
+      // Frame-driven exports use the authored clock, not the display refresh
+      // rate. Keep the real compositor, media waits and both refresh callbacks.
+      ...(offlineFrames?["--disable-frame-rate-limit","--disable-gpu-vsync"]:[]),
       // Only a separate reference browser may opt in. Production captures
       // keep Chrome's normal renderer, including its native text rendering.
       ...(reference?["--disable-gpu-rasterization"]:[]),

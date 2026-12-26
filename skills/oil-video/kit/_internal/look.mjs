@@ -6,7 +6,7 @@ import {existsSync,readFileSync,writeFileSync,mkdirSync,copyFileSync,renameSync,
 import {basename,dirname,extname,join,resolve} from "node:path";
 import {parseArgs} from "node:util";
 import {fileURLToPath} from "node:url";
-import {createHash} from "node:crypto";
+import assets from "./local-assets.cjs";
 import {cpus} from "node:os";
 import {checkLanes,parallel} from "./check-pool.mjs";
 import {FONT_OPT} from "./cmp.mjs";
@@ -36,7 +36,7 @@ node kit/oil.mjs look <工程目录> --contacts    单查光标与字幕重叠�
 
 const sec=t=>t.toFixed(3)+" 秒";
 const json=f=>existsSync(f)?JSON.parse(readFileSync(f,"utf8")):null;
-const sha=f=>createHash("sha256").update(readFileSync(f)).digest("hex");
+const sha=assets.hash;
 async function pool(list,n,work){
   const out=[];let i=0;
   await Promise.all(Array.from({length:Math.min(n,list.length)},async()=>{while(i<list.length){const k=i++;out[k]=await work(list[k],k)}}));
@@ -343,12 +343,13 @@ async function compare(a,b,opts,dir,ra,rb){
   const cut=(i,k,[x,y],slow,h)=>`[${i}:v]trim=${x}:${y},setpts=${slow}*(PTS-STARTPTS),fps=60,scale=${w}:${h},pad=${w}:${tall+44}:0:44:color=0x15171a,${text((i?lb:la)+(slow>1?`  慢放 ${slow} 倍  从 ${x.toFixed(2)} 秒`:"  原速"),"fontcolor="+(i?"0x8fe3a8":"0xff9d8a")).replace("fontsize=17","fontsize=24")},setsar=1[${i?"r":"l"}${k}]`;
   [...spans.map(s=>[s,1]),...spans.map(s=>[s,4])].forEach(([s,slow],k)=>{chain.push(cut(0,k,s,slow,h),cut(1,k,s,slow,hb),`[l${k}][r${k}]hstack=inputs=2[c${k}]`);joins.push(`[c${k}]`)});
   const movie=run("ffmpeg",["-y","-v","error","-i",a,"-i",b,"-filter_complex",chain.join(";")+";"+joins.join("")+`concat=n=${joins.length}:v=1:a=0[v]`,"-map","[v]","-an","-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-movflags","+faststart",video],big);
-  const sheets=await pool(times,2,async(t,i)=>{
+  if(lanes===1)await movie;
+  const sheets=await pool(times,Math.min(lanes,2),async(t,i)=>{
     const near=[...A.findings,...B.findings].find(f=>Math.abs(f.at-t)<.02),half=near&&near.end-near.start>.15?(near.end-near.start)/2+.05:.07;
     const mid=near?(near.start+near.end)/2:t,row=async(info,name)=>{
       const n=wide?8:6,list=Array.from({length:n},(_,j)=>Math.min(Math.floor(info.duration*info.fps)-1,Math.max(0,Math.round((mid-half+2*half*j/(n-1))*info.fps))));
       const out=join(dir,`.${name}-${i}.jpg`),file=await sheet(info,list,out,{mark:[Math.round(t*info.fps)]});return [out,file.length];};
-    const [[x],[y]]=await Promise.all([row(ia,"a"),row(ib,"b")]),out=join(dir,`compare-${i+1}-${t.toFixed(2)}s.jpg`);
+    const [[x],[y]]=await parallel([()=>row(ia,"a"),()=>row(ib,"b")],lanes),out=join(dir,`compare-${i+1}-${t.toFixed(2)}s.jpg`);
     const band=(i,s,c)=>`[${i}:v]pad=max(iw\\,1160):ih+34:0:34:color=0x0b0c0e,${text(s,"fontcolor="+c)}[s${i}]`;
     await run("ffmpeg",["-y","-v","error","-i",x,"-i",y,"-filter_complex",band(0,la,"0xff9d8a")+";"+band(1,lb,"0x8fe3a8")+";[s1][s0]scale2ref=w=iw:h=ow/mdar[t1][t0];[t0][t1]vstack[v]","-map","[v]","-frames:v","1","-q:v","3",out],big);
     rmSync(x);rmSync(y);return out;

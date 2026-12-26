@@ -126,6 +126,7 @@ function run(args=process.argv.slice(2)){
  return {ok:true,markdown,private:kept};
 }
 export function coverage(root,{vo,premix,dependencies=[]}={}){
+ root=local(root,".","dir");
  const file=local(root,"assets.manifest.json","output"),present=fs.existsSync(file);
  const data=present?JSON.parse(fs.readFileSync(file,"utf8")):{schemaVersion:1,items:[]};
  if(data.schemaVersion!==1||!Array.isArray(data.items))throw Error("Invalid manifest");

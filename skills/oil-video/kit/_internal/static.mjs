@@ -20,7 +20,7 @@ export function serveAsset(req,res,{root,entry,pathname,MIME,inputs}){
   if(!kit&&file.split(sep).some(part=>part.toLowerCase()==="_internal"))throw Error("private");
   const rel=relative(rootKit,file);
   if(!kit&&!rel.startsWith(".."+sep)&&!publicFile.test(rel))throw Error("private");
-  if(inputs){
+  if(inputs && inputs.trackDigests!==false){
     const key=kit?pathname:name;
     inputs.add(key);
     inputs.digests??=new Map();
@@ -54,4 +54,11 @@ export function serveAsset(req,res,{root,entry,pathname,MIME,inputs}){
   stream.on("error",e=>res.destroy(e));
   res.on("close",()=>stream.destroy());
   stream.pipe(res);
+}
+export function verifyInputs(root,inputs){
+  return [...inputs].sort().map(name=>{
+    const sha256=assets.hash(dependency(root,name));
+    if(sha256!==inputs.digests.get(name))throw Error("Dependency changed during render: "+name);
+    return {name,sha256,media:inputs.media?.has(name)??false};
+  });
 }

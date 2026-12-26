@@ -80,8 +80,9 @@ export function soundPicture({proj,film,hasAudio,cues,stem,used,events,vo,map,du
     // A few taps in a quiet film average low without being faint. Then only the heaviest one counts.
     if(cues?.music||speech.length||!all.length?whole<-23:cueGroups.loudest(mix,0,duration)<-23)say(`整体只有 ${whole.toFixed(1)}，手机外放多半听不清`,"先查音量有没有被单独调低，再重新混音。成片通常在 -14 到 -20");
   }
+  const narration=vo?split(audio.decode(vo,2)):null;
   if(speech.length&&heavy.length&&whole!==null){
-    const talk=cueGroups.integrated(split(audio.decode(vo,2))),under=talk-median(heavy.map(o=>o.db));
+    const talk=cueGroups.integrated(narration),under=talk-median(heavy.map(o=>o.db));
     facts.push(`重音比人声低 ${under.toFixed(0)} 分贝`);
     if(under>24)say(`重音比人声低 ${under.toFixed(0)} 分贝，手机上多半听不见`,"把重音挪到停顿或句尾。整条要更响得请人听过再定");
   }
@@ -103,7 +104,7 @@ export function soundPicture({proj,film,hasAudio,cues,stem,used,events,vo,map,du
     const mine=all.filter(o=>o.id===l.name||o.id?.startsWith(l.name+"-")&&/^(\d+|tail)$/.test(o.id.slice(l.name.length+1))),low=mine.filter(o=>o.muted).length,key=mine.find(o=>o.kind==="hit"||o.kind==="land"),after=key&&body.find(o=>o.t>key.t+.03);
     return [`${first.toFixed(2)} 秒  ${l.score===l.name?l.score:l.score+"  "+l.name}`+(key?`，${s2(key.t)}重落${after?"，之后空 "+(after.t-key.t).toFixed(1)+" 秒":""}`+(Math.abs(key.gap??0)>.02?`，比画面${key.gap>0?"晚":"早"} ${Math.round(Math.abs(key.gap)*1000)} 毫秒`:""):"")+(low?`，${low} 处压在说话上没有响`:"")];
   }):all.length?[`${all.length} 下，没有写谱`]:["没有音效单，只画了整条声音的起伏"];
-  draw({out,duration,lines:lines.map(l=>({t:l.start??l.marks[0]?.at-from,score:l.score})).filter(l=>l.t>=0&&l.t<duration),all,top,mix,vo:vo?split(audio.decode(vo,2)):null,from,beat,energy,fps,speech,late:new Set(late)});
+  draw({out,duration,lines:lines.map(l=>({t:l.start??l.marks[0]?.at-from,score:l.score})).filter(l=>l.t>=0&&l.t<duration),all,top,mix,vo:narration,from,beat,energy,fps,speech,late:new Set(late)});
   return {image:out,bad,facts,text};
 }
 

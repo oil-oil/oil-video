@@ -9,8 +9,8 @@ function checkPlaceholder(p,st){
  if(/dataless|offline/i.test(flags("/usr/bin/stat",["-f","%Sf",p],{encoding:"utf8"})))throw Error("Placeholder: "+p);
  checked.set(p,tag);
 }
+const canonical=p=>process.platform==='darwin'?p.replace(/^\/(tmp|var)(?=\/|$)/,'/private/$1'):p;
 function local(base,file,kind='file'){
- const canonical=p=>process.platform==='darwin'?p.replace(/^\/(tmp|var)(?=\/|$)/,'/private/$1'):p;
  const root=canonical(path.resolve(base)),full=canonical(path.resolve(base,file)),rel=path.relative(root,full);
  if(forbidden.test(full)||rel==='..'||rel.startsWith('../'))throw Error('Outside local project');
  let p=path.parse(full).root,dev;
@@ -29,10 +29,27 @@ function local(base,file,kind='file'){
  }
  return full;
 }
+// The server, dependency check and signature share this process. Never trust
+// a digest supplied by the project or persisted by a previous invocation.
+// POSIX ctime catches rewrites with restored mtime. On Windows ctime may
+// describe creation instead, so keep the full read there.
+const largeFiles=new Map();
+const identity=s=>[s.dev,s.ino,s.birthtimeNs,s.size,s.mtimeNs,s.ctimeNs].join('/');
 function hash(p){
- const h=crypto.createHash('sha256'),fd=fs.openSync(p,'r'),buf=Buffer.alloc(65536);
- try{for(let n;(n=fs.readSync(fd,buf));)h.update(buf.subarray(0,n));return h.digest('hex')}
- finally{fs.closeSync(fd)}
+ if(typeof p==="string")p=canonical(path.resolve(p));
+ const before=fs.statSync(p,{bigint:true});
+ const reuse=before.size>=4194304n&&process.platform!=='win32'&&before.ino&&before.ctimeNs;
+ const key=identity(before);
+ if(reuse&&largeFiles.get(p)?.key===key)return largeFiles.get(p).digest;
+ const h=crypto.createHash('sha256'),buf=Buffer.allocUnsafe(reuse?1024*1024:65536),fd=fs.openSync(p,'r');
+ try{
+  for(let n;(n=fs.readSync(fd,buf));)h.update(buf.subarray(0,n));
+  if(key!==identity(fs.fstatSync(fd,{bigint:true}))||key!==identity(fs.statSync(p,{bigint:true})))
+   throw Error('File changed while hashing: '+p);
+  const digest=h.digest('hex');
+  if(reuse)largeFiles.set(p,{key,digest});
+  return digest;
+ }finally{fs.closeSync(fd)}
 }
 const library=()=>JSON.parse(fs.readFileSync(local(require('./paths.cjs'),'sound-library/catalog.json'))).items;
 module.exports={local,hash,library,checkPlaceholder};

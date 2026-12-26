@@ -4,15 +4,14 @@ import {buildProfile,profileText} from "./render-profile.mjs";
 import {samplePeaks} from "./render-samples.mjs";
 import {planParts} from "./render-parts.mjs";
 import {installProof} from "./render-proof.mjs";
-import {cursorPoint} from "./look-seams.mjs";
-import {hostLayer,checkHost,withHost} from "./render-host.mjs";
+import {frameCapture,encodeFrames} from "./render-frames.mjs";
+import {hostLayer,checkHost} from "./render-host.mjs";
 import {installSizes,resolutionWarnings} from "./render-resolution.mjs";
 import {transaction} from "./transaction.mjs";
-import {dependency} from "./static.mjs";
 import {inputSignature} from "./integrity.mjs";
 import {randomUUID} from "node:crypto";
 import assets from "./local-assets.cjs";
-import {serveAsset} from "./static.mjs";
+import {serveAsset,verifyInputs} from "./static.mjs";
 // Oil Video 2.6 — Deterministic HTML/CSS/SVG/Canvas/WebGL Renderer
 // Supports:
 //   --still <t> | --sheet | --export | --draft | --serve | --help
@@ -24,7 +23,7 @@ import { createServer } from "node:http";
 import { readFile, writeFile, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { resolve, dirname, extname, join, sep } from "node:path";
-import {spawn,execFileSync,killTree,MIN} from "./run.cjs";
+import {execFileSync} from "./run.cjs";
 import { parseArgs } from "node:util";
 import { cpus, tmpdir } from "node:os";
 
@@ -165,6 +164,8 @@ const scale=opts["4k"]?2:1;
 if(scale===2&&(!opts.export||isDraft||opts.dsf==="1"))throw Error("--4k requires --export without --draft or --dsf 1");
 const host=hostLayer(opts,W,H,scale);
 const inputs=new Set();
+// Inspections need the same local-path and CSP checks, but publish no hashes.
+inputs.trackDigests=!!(opts.export||isDraft)&&!opts.inspect&&!opts.smoke;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -385,30 +386,9 @@ async function openPreparedBrowser({ dsf = 1, probeWebgl = false, errors:issues=
       })()`).catch(() => null);
     }
 
-    async function snapAt(t, format = "jpeg", quality = 96, index, timing,record=false) {
-      const before=timing&&performance.now();
-      const budget=index!=null&&(opts.export||isDraft)&&!opts["double-raf"]?1:2;
-      const frame=`window.__oilFrame(${t},${JSON.stringify(meta(t,duration,index))},${!!timing},${budget})`;
-      let draw=scale===2?frame+`.then(data=>{window.__oilScreenSizes(${t});return data})`:frame;
-      if(record)draw+=".then(()=>window.__oilState())";
-      const metrics=await b.evaluate(draw);
-      if(format==="measure") return;
-      const sent=timing&&performance.now();
-      const { data } = await b.call("Page.captureScreenshot", {
-        format,
-        // Lossless either way. Speed mode only trades PNG size, and the pipe is local.
-        ...(format === "jpeg" ? { quality } : { optimizeForSpeed: true }),
-        fromSurface: true,
-      });
-      const received=timing&&performance.now();
-      const bytes=Buffer.from(data, "base64");
-      if(record)cache.record(index,metrics);
-      if(timing)Object.assign(timing,metrics,{
-        capture:received-sent,unpack:performance.now()-received,
-        transport:Math.max(0,sent-before-metrics.script-metrics.media-metrics.refresh)
-      });
-      return bytes;
-    }
+    const snapAt=frameCapture(b,duration,{meta,scale,
+      allowSingle:!!(opts.export||isDraft)&&!opts["double-raf"],
+      recordFrame:(index,metrics)=>cache.record(index,metrics)});
 
     return { browser: b, duration, webglRenderer, snapAt,preload };
   } catch (err) {
@@ -417,123 +397,10 @@ async function openPreparedBrowser({ dsf = 1, probeWebgl = false, errors:issues=
   }
 }
 
-const flushMs=[];
-let startupMs,muxMs=0;
-async function renderRangeToFile({
-  prepared,
-  cursorEdges,totalFrames,
-  frameStart,
-  frameEnd,
-  startT,
-  endT,
-  usePngPipe,
-  outW,
-  outH,
-  audioPath,
-  audioStartT,
-  targetPath,
-  onProgress,
-  collectProfile,
-}) {
-  const ffArgs = [
-    "-y", "-v", "error",
-    "-f", "image2pipe", "-vcodec", usePngPipe ? "png" : "mjpeg", "-r", fpsNum+"/"+fpsDen, "-i", "pipe:0",
-  ];
-  if (audioPath) {
-    if (audioStartT > 0) ffArgs.push("-ss", audioStartT.toFixed(4));
-    ffArgs.push("-i", audioPath);
-  }
-  const vfScale = `scale=${outW}:${outH}:flags=lanczos+accurate_rnd+full_chroma_int:in_range=full:out_color_matrix=bt709:out_range=tv,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,format=yuv420p`;
-  if(host)withHost(ffArgs,host,vfScale,!!audioPath,startT+frameStart/FPS,fpsNum+"/"+fpsDen);
-  else ffArgs.push("-vf",vfScale);
-  ffArgs.push(
-    "-c:v", "libx264", "-preset", isDraft ? "ultrafast" : "medium", "-crf", String(CRF),
-    "-x264-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709",
-    "-pix_fmt", "yuv420p",
-    "-color_range", "tv", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
-    "-movflags", "+faststart",
-  );
-  if (audioPath) {
-    ffArgs.push("-af","aresample=48000,apad,atrim=end_sample="+Math.ceil((frameEnd-frameStart)*48000/FPS));
-    ffArgs.push("-c:a", "aac", "-b:a", isDraft ? "128k" : "160k", "-ar", "48000", "-ac", "2");
-  } else {
-    ffArgs.push("-an");
-  }
-  ffArgs.push(targetPath);
-
-  // How long a film takes depends on its pages, so the encoder is only watched while it is being waited for.
-  const ff = spawn("ffmpeg", ffArgs, { stdio: ["pipe", "inherit", "inherit"], limit: 0 });
-  const watch=(ms,what)=>{const timer=setTimeout(()=>{stuck=what+"，等了 "+ms/MIN+" 分钟没有动静，已经停掉";killTree(ff.pid)},ms);return ()=>clearTimeout(timer)};
-  let stuck;
-  let ffFailed = false;
-  ff.stdin.on("error", () => { ffFailed = true; });
-  const ffDone = new Promise((res, rej) => {
-    ff.once("error", (e) => { ffFailed = true; rej(e); });
-    ff.once("close", (code) => {
-      if (code === 0) res();
-      else { ffFailed = true; rej(new Error(stuck ?? "ffmpeg exit " + code)); }
-    });
-  });
-
-  const frameTimes = [];
-  let previousPng;
-  if(collectProfile)startupMs??=performance.now()-t0;
-  // Handle premature encoder exit even when a screenshot is in flight.
-  ffDone.catch(()=>{});
-  try {
-  for (let i = frameStart; i < frameEnd; i++) {
-    if (ffFailed) break;
-    const t = range?(first+i)*fpsDen/fpsNum:startT + i / (FPS * SLOW);
-    const ft0 = performance.now();
-    const at=Math.min(endT - 0.0001,t);
-    const timing=collectProfile?{t:at,index:i,globalFrame:meta(at,prepared.duration,i).globalFrame}:null;
-    const buf = await prepared.snapAt(at, usePngPipe ? "png" : "jpeg", isDraft ? 82 : 96,i,timing,!!cache);
-    // Only chapter exports inspect the actual boundary frames. No extra seek.
-    if(cursorEdges&&(i<4||i>=totalFrames-4))
-      cursorEdges[i]=await prepared.browser.evaluate("("+cursorPoint.toString()+")("+outW+","+outH+")").catch(()=>null);
-    const captured=collectProfile&&performance.now();
-    if (!ff.stdin.write(buf)) {
-      await new Promise((res) => {
-        const calm = watch(10*MIN,"编码器不再收画面，停在第 "+i+" 帧");
-        const done = () => {
-          calm();
-          ff.stdin.off("drain", done);
-          ff.stdin.off("close", done);
-          ff.stdin.off("error", done);
-          res();
-        };
-        ff.stdin.once("drain", done);
-        ff.stdin.once("close", done);
-        ff.stdin.once("error", done);
-        ffDone.then(done, done);
-      });
-    }
-    if(timing){
-      const done=performance.now();
-      // Evidence only, after both real screenshots. Form state and CSSOM
-      // updates can change pixels without a DOM mutation. Never skip a frame.
-      if(usePngPipe){
-        timing.samePng=previousPng?previousPng.equals(buf):null;
-        previousPng=buf;
-        timing.compareMs=performance.now()-done;
-      }
-      frameTimes.push({...timing,ms:captured-ft0,pipe:done-captured,total:done-ft0});
-    }
-    if (onProgress) onProgress();
-  }
-  } catch(error) {
-    ff.stdin.destroy();
-    ff.kill();
-    await ffDone.catch(()=>{});
-    throw error;
-  }
-  const finishing=collectProfile&&performance.now();
-  ff.stdin.end();
-  const calm=watch(30*MIN,"画面已经全部送完，编码器没有收尾");
-  try{await ffDone}finally{calm()}
-  if(collectProfile)flushMs.push(performance.now()-finishing);
-  return frameTimes;
-}
+const profileClock={t0,flushMs:[]};
+let muxMs=0;
+const renderRangeToFile=options=>encodeFrames({...options,
+  fpsNum,fpsDen,meta,range,first,SLOW,isDraft,CRF,host,cache,profile:profileClock});
 
 const tx=transaction();
 const openBrowsers = [];
@@ -554,7 +421,7 @@ try {
     // Modes that hand back a picture need it drawn.
     if(!["stills","evidence"].includes(request.mode))await primary.browser.evaluate("window.__OIL_TRACK__=1");
     // 只问东西在哪的几种，不用等视频跳到那一帧
-    if(["track","ground"].includes(request.mode))await primary.browser.evaluate("window.__OIL_PLACES__=1");
+    if(["track","ground","contacts"].includes(request.mode))await primary.browser.evaluate("window.__OIL_PLACES__=1");
     const {inspect}=await import("./inspect.cjs");
     const info=await manifestKit.manifest(root,openBrowsers,{duration,fps:FPS});
     const result=await inspect({request,primary,info,W,H,FPS,root});
@@ -794,11 +661,7 @@ try {
     checkHost(host);
     const upscaled=scale===2?await resolutionWarnings(openBrowsers,inputs,root,host):[];
     for(const r of upscaled)console.error("素材可能放大 "+r.file+" "+r.selector+" "+r.at+" 秒，原图 "+r.source.join("×")+"，显示框 "+r.box.join("×")+"，约 "+r.scale+" 倍");
-    const dependencies=[...inputs].sort().map(name=>{
-      const sha256=assets.hash(dependency(root,name));
-      if(sha256!==inputs.digests.get(name))throw Error("Dependency changed during render: "+name);
-      return {name,sha256,media:inputs.media?.has(name)??false};
-    });
+    const dependencies=verifyInputs(root,inputs);
     const signature=inputSignature(root,opts.entry,[...inputs]);
     const manifest=await manifestKit.manifest(root,openBrowsers,{dependencies,signature,entry:opts.entry,dsf,stageWidth:W,stageHeight:H,start:startT,end:endT,slow:SLOW,fps:FPS,width:outW,height:outH,output:destination,exportId:randomUUID(),sha256:assets.hash(outPath),frames:totalFrames,fpsNum,fpsDen,globalFrameStart:offset+Math.round(startT*FPS)});
     if(!diagnoseOnly){
@@ -813,7 +676,7 @@ try {
     const renderMs=performance.now()-t0;
     let profile;
     if(opts.profile){
-      profile=buildProfile(allFrameTimes,{fps:FPS,slow:SLOW,endT,startupMs,flushMs,muxMs,renderMs});
+      profile=buildProfile(allFrameTimes,{fps:FPS,slow:SLOW,endT,startupMs:profileClock.startupMs,flushMs:profileClock.flushMs,muxMs,renderMs});
       const sampleStart=performance.now(),issues=[];
       // Keep additional requests and errors out of the completed export.
       await Promise.all(openBrowsers.splice(0).map(b=>b.close().catch(()=>{})));

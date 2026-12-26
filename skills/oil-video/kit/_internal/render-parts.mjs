@@ -33,7 +33,7 @@ export function planParts(root,inputs,settings,changed,fresh){
   const index=assets.local(dir,"index.json","output");
   const hash=createHash("sha256").update(JSON.stringify(settings));
   hash.update(JSON.stringify([platform(),arch(),release(),version(),process.versions.node]));
-  for(const name of ["chrome-muted.mjs","dom-render.mjs","render-context.mjs","render-parts.mjs","render-host.mjs","render-media.mjs","render-proof.mjs","../oil-runtime.js"])
+  for(const name of ["chrome-muted.mjs","dom-render.mjs","render-frames.mjs","render-context.mjs","render-parts.mjs","render-host.mjs","render-media.mjs","render-proof.mjs","../oil-runtime.js"])
     hash.update(assets.hash(join(import.meta.dirname,name)));
   hash.update(execFileSync("ffmpeg",["-version"]));
   if(settings.edges)hash.update(assets.hash(join(import.meta.dirname,"look-seams.mjs")));

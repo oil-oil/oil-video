@@ -605,7 +605,7 @@ function listen(id){
       const bytes=data.map(s=>Uint8Array.fromBase64?Uint8Array.fromBase64(s.textContent):Uint8Array.from(atob(s.textContent),c=>c.charCodeAt(0)));
       mediaURL=URL.createObjectURL(new Blob(bytes,{type:i.mime}));
     }
-    player.src=mediaURL||(i.kind==="sound"&&i.src)||i.file.split("/").map(encodeURIComponent).join("/");
+    player.src=mediaURL||i.playback||(i.kind==="sound"&&i.src)||i.file.split("/").map(encodeURIComponent).join("/");
   }
   const current=player;
   current.play().catch(e=>{

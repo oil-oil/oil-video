@@ -625,9 +625,10 @@ for(const [i,e] of (spec.events??[]).entries()){
   else if(e.type==null){if(e.duckMusicDb==null)fail("没有写 sample 或 type，会没有声音")}
   else for(const type of [e.type,e.type==="ratchet"&&e.subType].filter(Boolean))if(!VOICES.includes(type))fail(`不认识 type「${type}」`+(ids().includes(type)?"，它是一段录音，要写成 sample":""));
 }
-const voicePhrases=opts.vo?audio.analyse(opts.vo,{mergeGapMs:120}).phrases:[];
+const light=e=>["tap","sweep","tail"].includes(e.weight);
+const voicePhrases=opts.vo&&spec.events?.some(light)?audio.analyse(opts.vo,{mergeGapMs:120}).phrases:[];
 // Light marks belong in the pauses of a voice. Over speech only the heavy ones stay.
-const spokenOver=e=>["tap","sweep","tail"].includes(e.weight)&&voicePhrases.some(p=>[].concat(e.at).some(t=>t>p.start-.04&&t<p.end+.02));
+const spokenOver=e=>light(e)&&voicePhrases.some(p=>[].concat(e.at).some(t=>t>p.start-.04&&t<p.end+.02));
 const muted=(spec.events??[]).filter(spokenOver);
 const played=(spec.events??[]).filter(e=>!muted.includes(e));
 const expanded=expandEvents(played).filter(e=>e.type!=="group");

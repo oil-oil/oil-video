@@ -58,6 +58,9 @@
     const dur = Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : Infinity;
     const clampedT = Math.min(safeT, Math.max(0, dur - 0.004));
     videoEl.dataset.oilTime = clampedT.toFixed(4);
+    // Position scans and DOM fingerprints use the requested time, never
+    // video pixels. Leave the decoder alone until an actual frame is due.
+    if (window.__OIL_PLACES__) return;
     if (Math.abs((videoEl.currentTime || 0) - clampedT) > 0.002) {
       try { videoEl.currentTime = clampedT; } catch {}
     }

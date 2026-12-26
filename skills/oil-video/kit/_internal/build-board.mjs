@@ -3,7 +3,7 @@
 // 读 <工程>/board.json（没有就读 分镜.md）和 assets/ 里的全部素材，写出一个能双击打开的网页，不联网，并在用户眼前打开。
 import {createHash} from "node:crypto";
 import {appendFileSync,closeSync,existsSync,openSync,readFileSync,readSync,readdirSync,renameSync,statSync,unlinkSync,writeFileSync} from "node:fs";
-import {basename,dirname,extname,join,relative,resolve} from "node:path";
+import {basename,dirname,extname,isAbsolute,join,relative,resolve,sep} from "node:path";
 import {pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
 import external from "./run.cjs";
@@ -62,6 +62,13 @@ function peaks(file){
     const peak=Math.max(1,...levels);return levels.map(x=>4+Math.round(32*Math.sqrt(x/peak)));
   }catch{return undefined}
 }
+// Bound both individual clips and the whole page before base64 expansion.
+// Thumbnails and waveforms stay inline even when playback uses a local URL.
+const INLINE_LIMIT=8*1024**2, PAGE_BUDGET=24*1024**2;
+function playbackPath(page,file){
+  const rel=relative(dirname(page),file);
+  return isAbsolute(rel)?pathToFileURL(file).href:rel.split(sep).map(encodeURIComponent).join("/");
+}
 // 原片分段保存到页面末尾。每段独立编码，生成时不把整个工程的媒体同时装进内存。
 function chunks(file,consume){
   const fd=openSync(file,"r");
@@ -96,11 +103,22 @@ export function buildBoard(project,out="board.html",{open="first",library=[],css
   const root=resolve(project),page=resolve(root,out),said=plan(root);
   const listed=existsSync(join(root,"assets.manifest.json"))?JSON.parse(readFileSync(join(root,"assets.manifest.json"),"utf8")).items??[]:[],told=new Map(listed.map(i=>[resolve(root,i.localPath??""),i]));
   const seen=new Map(),items=[],unreadable=[],media=[];
-  for(const file of [...files(join(root,"assets")),...listed.map(i=>resolve(root,i.localPath??"")).filter(f=>existsSync(f)&&statSync(f).isFile())]){
+  let budget=PAGE_BUDGET;
+  const sources=[...new Set([...files(join(root,"assets")),...listed.map(i=>resolve(root,i.localPath??"")).filter(f=>existsSync(f)&&statSync(f).isFile())])];
+  // Only same-size candidates can be duplicates. Don't read a unique movie
+  // from start to finish just to deduplicate the material shelf.
+  const sizes=new Map(),counts=new Map();
+  for(const file of sources)if(SOUND.test(file)||VIDEO.test(file)){
+    const n=statSync(file).size;sizes.set(file,n);counts.set(n,(counts.get(n)??0)+1);
+  }
+  for(const file of sources){
     const ext=extname(file).toLowerCase(),svg=ext===".svg";if(!svg&&!IMAGE.test(file)&&!VIDEO.test(file)&&!SOUND.test(file))continue;
-    const playable=SOUND.test(file)||VIDEO.test(file),bytes=playable?null:readFileSync(file),hash=createHash("sha256");
-    if(playable)chunks(file,b=>hash.update(b));else hash.update(bytes);
-    const sum=hash.digest("hex");if(seen.has(sum))continue;seen.set(sum,1);
+    const playable=sizes.has(file),size=sizes.get(file),bytes=playable?null:readFileSync(file);
+    if(!playable||counts.get(size)>1){
+      const hash=createHash("sha256");
+      if(playable)chunks(file,b=>hash.update(b));else hash.update(bytes);
+      const sum=hash.digest("hex");if(seen.has(sum))continue;seen.set(sum,1);
+    }
     let id=basename(file,extname(file));while(items.some(i=>i.id===id))id+="-2";
     const note=told.get(file),folder=relative(join(root,"assets"),dirname(file)),group=folder&&!folder.startsWith("..")?folder.split(/[\\/]/)[0]:"",item={id,name:said.names?.[id]??(note?.title&&note.title.length<=14?note.title:id),file:relative(root,file).split("\\").join("/")};
     try{
@@ -112,7 +130,10 @@ export function buildBoard(project,out="board.html",{open="first",library=[],css
       Object.assign(item,{kind:clip?(p.alpha?"alpha":"clip"):p.alpha?"cut":"shot",w:p.w,h:p.h,...(clip?{sec:p.sec}:{}),src:"data:image/webp;base64,"+thumb.toString("base64")});
     }
     }catch{unreadable.push(item.file);continue}
-    if(playable){item.media=media.push(file)-1;item.mime=mime[ext]??"video/mp4"}
+    if(playable){
+      if(size<=INLINE_LIMIT&&size<=budget){item.media=media.push(file)-1;item.mime=mime[ext]??"video/mp4";budget-=size}
+      else item.playback=playbackPath(page,file);
+    }
     else if(note?.role==="logo")item.kind="logo";
     item.group=group||LABEL[item.kind];items.push(item);
   }
@@ -141,7 +162,8 @@ export function buildBoard(project,out="board.html",{open="first",library=[],css
   const used=new Set([...data.all,...scenes.flatMap(s=>s.use.map(u=>u.id))]);
   // 抠图前的原照片、加效果前的那一张，用的是它们做出来的成品，不算没用上
   const step=new Set(listed.flatMap(i=>[i.cutOf,i.styledOf]).filter(Boolean)),source=i=>listed.some(l=>step.has(l.id)&&resolve(root,l.localPath??"")===resolve(root,i.file));
-  return {ok:true,opened,page,...(why?{notOpened:why}:{}),
+  const linked=items.filter(i=>i.playback).map(i=>i.file);
+  return {ok:true,opened,page,...(why?{notOpened:why}:{}),...(linked.length?{linked,preview:"预览大文件时请保留网页和素材的相对位置"}:{}),
     next:opened?"画布已经打开。告诉用户：看看画面和口播，想改就在上面改，点右上角复制，粘贴回来。":before&&!want?"网页已经更新，请用户刷新画布。":"画布没有弹出来，把 page 的路径给用户。",
     ...(bare.length?{empty:`第 ${bare.join("、")} 幕画布上是空的，写上 use 或 see 再运行一次`}:{}),scenes:scenes.length,items:files_,unused:items.filter(i=>i.file&&!used.has(i.id)&&!source(i)).map(i=>i.id),missing:scenes.flatMap((s,n)=>s.need.map(x=>`第 ${n+1} 幕：${x}`)),noFile:lost,unreadable};
 }

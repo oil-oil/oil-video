@@ -162,14 +162,38 @@ function render(g,{light=false,length:total}){
 }
 
 // Loudness as heard: two shelving filters, then energy over a short window (ITU-R BS.1770).
-function heardEnergy([l,r],from,to,win){
+// Carry filter state across blocks. Keep just the sliding window instead
+// of allocating eight bytes per input sample for the entire recording.
+function heardEnergy([l,r],from,to,win,every=1){
   const a=Math.max(0,Math.round(from*SR)),b=Math.min(l.length,Math.round(to*SR)),n=Math.round(win*SR),out=[];
-  const e=new Float64Array(Math.max(0,b-a));
-  for(const x of [l,r]){let p1=0,p2=0,q1=0,q2=0,u1=0,u2=0,v1=0,v2=0;for(let i=a;i<b;i++){const s=x[i],y=1.53512485958697*s-2.69169618940638*p1+1.19839281085285*p2+1.69065929318241*q1-.73248077421585*q2;p2=p1;p1=s;q2=q1;q1=y;const z=y-2*u1+u2+1.99004745483398*v1-.99007225036621*v2;u2=u1;u1=y;v2=v1;v1=z;e[i-a]+=z*z}}
-  let sum=0;for(let i=0;i<e.length;i++){sum+=e[i];if(i>=n)sum-=e[i-n];if(i>=n-1&&i%48===0)out.push(-.691+10*Math.log10(sum/n+1e-12))}
+  const window=new Float64Array(Math.max(1,Math.min(n,b-a))),block=new Float64Array(Math.min(8192,Math.max(0,b-a)));
+  const channel=x=>{
+    let p1=0,p2=0,q1=0,q2=0,u1=0,u2=0,v1=0,v2=0;
+    return (start,length)=>{
+      for(let j=0;j<length;j++){
+        const s=x[start+j],y=1.53512485958697*s-2.69169618940638*p1+1.19839281085285*p2+1.69065929318241*q1-.73248077421585*q2;
+        p2=p1;p1=s;q2=q1;q1=y;
+        const z=y-2*u1+u2+1.99004745483398*v1-.99007225036621*v2;
+        u2=u1;u1=y;v2=v1;v1=z;block[j]+=z*z;
+      }
+    };
+  };
+  const left=channel(l),right=channel(r);
+  let sum=0,slot=0,sample=0;
+  for(let start=a;start<b;start+=block.length){
+    const length=Math.min(block.length,b-start);
+    block.fill(0);left(start,length);right(start,length);
+    for(let j=0;j<length;j++){
+      const i=start+j-a;
+      sum+=block[j];
+      if(i>=n)sum-=window[slot];
+      window[slot]=block[j];if(++slot===n)slot=0;
+      if(i>=n-1&&i%48===0&&sample++%every===0)out.push(-.691+10*Math.log10(sum/n+1e-12));
+    }
+  }
   return out.length?out:[-.691+10*Math.log10(sum/n+1e-12)];
 }
-const loudest=(x,from,to,win=.06)=>Math.max(...heardEnergy(x,from,to,win));
+const loudest=(x,from,to,win=.06)=>heardEnergy(x,from,to,win).reduce((a,b)=>Math.max(a,b),-Infinity);
 const loudness=(x,from,to,win=.06)=>{const v=heardEnergy(x,from,to,win).filter(d=>d>-70).sort((a,b)=>a-b);return v.length?v[v.length>>1]:-70};
 function rms([l,r],from,to){
   const a=Math.max(0,Math.round(from*SR)),b=Math.min(l.length,Math.round(to*SR));
@@ -277,7 +301,7 @@ function onGrid({bpm,times},{from=0,count,gap,every,duration}){
 }
 // The one number players level by: loudness of the whole, quiet stretches left out.
 function integrated(x){
-  const e=heardEnergy(x,0,x[0].length/SR,.4).filter((_,i)=>i%100===0).map(d=>10**((d+.691)/10)),db=l=>l.length?-.691+10*Math.log10(l.reduce((a,b)=>a+b,0)/l.length):-70;
+  const e=heardEnergy(x,0,x[0].length/SR,.4,100).map(d=>10**((d+.691)/10)),db=l=>l.length?-.691+10*Math.log10(l.reduce((a,b)=>a+b,0)/l.length):-70;
   const loud=e.filter(v=>-.691+10*Math.log10(v)>-70),gate=db(loud)-10;
   return db(loud.filter(v=>-.691+10*Math.log10(v)>gate));
 }
