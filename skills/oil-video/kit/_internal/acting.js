@@ -138,11 +138,17 @@
     const veil=(n,key,on)=>{const L=book(n),now=n.style.visibility;if(L.seen===null||now!==L.seen)L.was=now;on?L.hide.set(key,1):L.hide.delete(key);const v=L.hide.size?"hidden":L.was;if(now!==v)n.style.visibility=v;L.seen=n.style.visibility};
     // Where it stands at second t: what the page did with it, plus every earlier trip that has ended.
     const stand=(n,t,self)=>{
-      const L=book(n),was=n.getAttribute("style");let b;
-      try{n.style.translate=L.page;n.style.rotate=n.style.scale="";
-        const m=space.box.layout&&(L.page||getComputedStyle(n).transform!=="none")?new DOMMatrix(getComputedStyle(n).transform):null;
-        if(m&&space.box.live){const r=space.box.live(n),w=n.offsetWidth*Math.hypot(m.a,m.b),h=n.offsetHeight*Math.hypot(m.c,m.d);b={x:r.x+(r.w-w)/2,y:r.y+(r.h-h)/2,w,h,turn:Math.atan2(m.b,m.a)}}else b={...space.box(n,t)}}
-      finally{was===null?n.removeAttribute("style"):n.setAttribute("style",was)}
+      const L=book(n);let b;
+      // A paper layout reads offsets. Clearing and restoring the element's own
+      // motion before every hand sample needlessly invalidates style and layout.
+      if(space.box.layout&&!L.page&&getComputedStyle(n).transform==="none")b={...space.box(n,t)};
+      else{
+        const was=n.getAttribute("style");
+        try{n.style.translate=L.page;n.style.rotate=n.style.scale="";
+          const m=space.box.layout&&(L.page||getComputedStyle(n).transform!=="none")?new DOMMatrix(getComputedStyle(n).transform):null;
+          if(m&&space.box.live){const r=space.box.live(n),w=n.offsetWidth*Math.hypot(m.a,m.b),h=n.offsetHeight*Math.hypot(m.c,m.d);b={x:r.x+(r.w-w)/2,y:r.y+(r.h-h)/2,w,h,turn:Math.atan2(m.b,m.a)}}else b={...space.box(n,t)}}
+        finally{was===null?n.removeAttribute("style"):n.setAttribute("style",was)}
+      }
       const k=b.w/(n.offsetWidth||1)||1;for(const e of L.trips)if(e!==self&&e.t<(self?.t??t)){const [x,y]=e.by();b.x+=x*k;b.y+=y*k}
       return b};
     // Taken up again before it has quite settled: the earlier trip ends there and then.
@@ -227,7 +233,7 @@
           a.copy.style.transform=`translate(${p[0].toFixed(2)}px,${p[1].toFixed(2)}px) rotate(${(r+(g.h.turn??0)*180/Math.PI).toFixed(3)}deg) skewX(${skew.toFixed(3)}deg) scale(${S.toFixed(5)}) translate(${-W}px,${-H}px)`;
         }});
       say({who:()=>named("叼走",el),t,call:t,get until(){return G0()},grab:true,do:"grab",to:q=>hand(held(q),q),mood},by);
-      return {el,start:t,get land(){return G0()},get next(){return ready(G0())},get again(){return ready(G0()+(G().bend?.72:.6),0)},hand:held,sounds:[{at:t+.05,sample:"tape-switch",db:-17},{get at(){return G0()},type:"pop",db:-15}]};
+      return {el,start:t,get land(){return G0()},get next(){return ready(G0())},get again(){return ready(G0()+(G().bend?.72:.6),0)},hand:held,sounds:[{at:t+.05,sample:"tape-switch",db:-17},{get at(){return G0()},sample:"bubble-pop",db:-9}]};
     }
     // Take it by a corner, wind up, let go. It spins away. What lay under it stays.
     function toss(el,{t=0,dir=-1,by,mood}={}){
@@ -292,7 +298,9 @@
       return {el,start:t,until};
     }
     // Each touch brings its own sound, so the sound sheet finds it whichever style made it.
-    const heard=(name,make)=>(el,o={})=>{const out=make(el,o);if(!("next" in out)&&!("lands" in out)){const free=()=>out.land??out.release??(out.at??o.t??0)+.16;Object.defineProperty(out,"next",{enumerable:true,get:()=>ready(free())})}const n=root.__oilTouches=(root.__oilTouches??0)+1,at=o.t??0;root.OilKit?.events?.register({id:`touch-${name}-${n}`,kind:"touch",subject:name,layer:"authored",tStart:Math.max(0,at),tEnd:Math.max(0,at),attributes:{sounds:out.sounds}});return out};
+    const heard=(name,make)=>(el,o={})=>{const out=make(el,o);if(!("next" in out)&&!("lands" in out)){const free=()=>out.land??out.release??(out.at??o.t??0)+.16;Object.defineProperty(out,"next",{enumerable:true,get:()=>ready(free())})}const n=root.__oilTouches=(root.__oilTouches??0)+1,at=o.t??0;
+      // The film may open halfway through: what sounded before its first frame is not heard.
+      out.sounds=out.sounds?.filter(s=>{const v=Object.getOwnPropertyDescriptor(s,"at").value;return v===undefined||v>=0});root.OilKit?.events?.register({id:`touch-${name}-${n}`,kind:"touch",subject:name,layer:"authored",tStart:Math.max(0,at),tEnd:Math.max(0,at),attributes:{sounds:out.sounds}});return out};
     const own=space.own?.({box,need,sheet,pin,crowd,push,shows,weigh,freeze,twin,measured,flow,bump,seg,say,each,hand,u})??{};
     return {tow:heard("tow",own.tow??tow),toss:heard("toss",own.toss??toss),poke:heard("poke",own.poke??poke),graze,focus,swallow:(list,into,o)=>heard("swallow",l=>swallow(l,into,o))(list,o)};
   }

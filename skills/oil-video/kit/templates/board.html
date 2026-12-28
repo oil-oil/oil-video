@@ -24,11 +24,12 @@ button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 #zoom #pct{width:60px;padding:0;text-align:center;color:var(--soft);font-variant-numeric:tabular-nums}
 #zoom hr{width:1.5px;height:22px;border:0;background:var(--line);margin:0 6px}
 #view{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none}
-/* 点阵是单独一层，拖的时候只平移，不重画 */
-#dots{position:absolute;left:-90px;top:-90px;width:calc(200vw + 400px);height:calc(200vh + 400px);transform-origin:0 0;will-change:transform;pointer-events:none;background:radial-gradient(circle,#CBD5DF 1.6px,transparent 2.1px) 0 0/60px 60px}
+/* 点阵是单独一层，拖的时候只平移，缩放才重画。大格一直在，中间的小格慢慢浮出来，换疏密时不会整屏跳一下 */
+#dots{position:absolute;left:0;top:0;width:calc(100vw + 160px);height:calc(100vh + 160px);will-change:transform;pointer-events:none;overflow:visible}
+#dots path{fill:none;stroke:#CBD5DF;stroke-width:2.8;stroke-linecap:round}
 #view.pan,#view.pan *{cursor:grabbing!important}
+/* 固定成一层，拖动不用重画。别写 will-change:transform：缩小时它先按原大画好再硬缩，细线和小字会一直闪，停手又跳回清楚的 */
 #world{-webkit-text-size-adjust:none;text-size-adjust:none;position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
-#world.fast{will-change:transform}
 #world>*{position:absolute;left:0;top:0}
 #ways{overflow:visible;width:1px;height:1px;pointer-events:none}
 #ways path{fill:none;stroke-linecap:round;stroke-linejoin:round}
@@ -196,7 +197,7 @@ button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 </style>
 </head>
 <body>
-<main id="view"><div id="dots"></div><div id="world"></div>
+<main id="view"><svg id="dots" aria-hidden="true"><path/><path/></svg><div id="world"></div>
 <svg id="guides" aria-hidden="true"><defs><path id="outline"/></defs><path id="hover"/><use href="#outline"/><use id="edge" href="#outline"/><path id="snap"/><path id="marquee"/></svg>
 <div id="handles" hidden><i data-grip="nw"></i><i data-grip="ne"></i><i data-grip="sw"></i><i data-grip="se"></i></div></main>
 <section id="library" aria-label="素材库" hidden></section>
@@ -625,14 +626,21 @@ $("button",previewPanel).onclick=closeMedia;
 for(const p of [audio,video])for(const name of ["play","pause","ended"])p.addEventListener(name,sounds);
 
 /* ---------- 画布：哪边都能拖，抓着不打滑，松手顺着劲滑停 ---------- */
-let roll=0,calmDown=0;const rest=()=>{cancelAnimationFrame(roll);roll=0};
+let roll=0;const rest=()=>{cancelAnimationFrame(roll);roll=0};
 // 怎么拖都至少留一角在眼前，不会拖丢
 function hold(c){const w=innerWidth,h=innerHeight,m=Math.min(160,w*.3);return {z:c.z,x:clamp(c.x,m-(box.x+box.w)*c.z,w-m-box.x*c.z),y:clamp(c.y,m-(box.y+box.h)*c.z,h-m-box.y*c.z)}}
-const dots=$("#dots");let shown="";
+const dots=$("#dots"),grids=$$("path",dots);let shown="",spaced=0;
 function look(){
-  cam=hold(cam);world.style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.z})`;let g=30*cam.z;while(g<30)g*=2;while(g>=60)g/=2;const m=v=>((v%g)+g)%g;dots.style.transform=`translate(${m(cam.x)+90-g*2.5}px,${m(cam.y)+90-g*2.5}px) scale(${g/60})`;
+  cam=hold(cam);world.style.transform=`translate3d(${cam.x}px,${cam.y}px,0) scale(${cam.z})`;
+  let g=60*cam.z;while(g<40)g*=2;while(g>=80)g/=2;
+  const m=v=>((v%g)+g)%g-g;dots.style.transform=`translate(${m(cam.x)}px,${m(cam.y)}px)`;
+  if(g!==spaced){
+    spaced=g;
+    // 一行点是一条虚线，线段长 0、两头是圆的。平铺的背景图每格会取整，缩放时点会忽深忽浅
+    grids.forEach((p,i)=>{const step=g/(i+1);p.style.strokeDasharray=`0px ${step}px`;p.setAttribute("d",Array.from({length:Math.ceil((innerHeight+160)/step)},(_,n)=>`M0 ${n*step}h${innerWidth+160}`).join(""))});
+    grids[1].style.opacity=g/40-1;
+  }
   const p=Math.round(cam.z*100)+"%";if(p!==shown)$("#pct").textContent=shown=p;showSelection();
-  if(!world.classList.contains("fast"))world.classList.add("fast");clearTimeout(calmDown);calmDown=setTimeout(()=>world.classList.remove("fast"),160);
 }
 const LOW=.08,TOP=3;
 function zoomTo(z,x,y,animate=false){
@@ -1154,7 +1162,7 @@ addEventListener("keydown",e=>{
     e.preventDefault();const ids=idsOf(),from=pick.from;choose(null);
     change(()=>ids.forEach(id=>leave(id,from)),`从第 ${at(from)+1} 幕拿掉了 ${ids.length} 项`);
   }});
-phone.addEventListener("change",()=>{leaveField();fresh=true;draw();cam=frameAll();look()});addEventListener("resize",look);
+phone.addEventListener("change",()=>{leaveField();fresh=true;draw();cam=frameAll();look()});addEventListener("resize",()=>{spaced=0;look()});
 draw();cam=frameAll();look();
 
 </script>

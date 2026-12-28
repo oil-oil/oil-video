@@ -2,8 +2,8 @@ import rootKit from "./paths.cjs";
 import assets from "./local-assets.cjs";
 import {createReadStream,statSync} from "node:fs";
 import {sep,extname,relative} from "node:path";
-const aliases=new Set("motion-kit events style stage-math camera-stage canvas-kit mechanics optics transitions craft-fx media-kit sketch authoring craft-ui webgl-bridge".split(" ").map(s=>s+".js"));
-const publicFile=/^(?:oil-runtime\.js|tokens\.css|wallpapers\/[\w.-]+\.(?:jpg|json)|(?:music|sound)-library\/[\w.-]+\.(?:mp3|m4a|json)|templates\/[\w.-]+\.(?:js|css|html|png|jpg|svg|json|webp|inc))$/;
+const aliases=new Set("motion-kit events style stage-math camera-stage canvas-kit mechanics optics transitions craft-fx media-kit sketch authoring craft-ui webgl-bridge shots real real-models depth".split(" ").map(s=>s+".js"));
+const publicFile=/^(?:oil-runtime\.js|tokens\.css|wallpapers\/[\w.-]+\.(?:jpg|json)|(?:music|sound)-library\/[\w.-]+\.(?:mp3|m4a|flac|json)|templates\/[\w.-]+\.(?:js|css|html|png|jpg|svg|json|webp|inc)|vendor\/three\.(?:core|module)\.min\.js)$/;
 export function dependency(root,name){
   if(!name.startsWith("/__kit__/"))return assets.local(root,name,"output");
   const key=name.slice(9);
@@ -30,7 +30,7 @@ export function serveAsset(req,res,{root,entry,pathname,MIME,inputs}){
     }
   }
   const {size}=statSync(file);
-  const type=MIME[extname(file)]||({".webp":"image/webp",".inc":"text/plain; charset=utf-8",".mp3":"audio/mpeg",".m4a":"audio/mp4",".wav":"audio/wav"})[extname(file)]||"application/octet-stream";
+  const type=MIME[extname(file)]||({".webp":"image/webp",".inc":"text/plain; charset=utf-8",".mp3":"audio/mpeg",".m4a":"audio/mp4",".flac":"audio/flac",".wav":"audio/wav"})[extname(file)]||"application/octet-stream";
   const range=req.method==="GET"&&/^bytes=[^,]+$/i.test(req.headers.range)?req.headers.range:null;
   let start=0,end=size-1;
   const headers={"content-type":type,"accept-ranges":"bytes","cache-control":"no-store"};

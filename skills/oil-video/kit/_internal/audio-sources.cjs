@@ -1,15 +1,27 @@
-const {local,hash,library}=require('./local-assets.cjs');
+const {local,hash,library,recording}=require('./local-assets.cjs');
 const fs=require('node:fs'),path=require('node:path');
 const {execFileSync}=require("./run.cjs");
 const tonality=require('./tonality.cjs');
 const SR=48000;
 const energies=['low','medium','high'];
+// Keep retired IDs out of search. Resolve them before validation, profile analysis and asset checks.
+const samples=new Map([
+ ['door-thud','mallet-hit'],['metal-scrape','rail-lock'],['resonant-swell','soft-rise'],['room-tone','studio-air']
+]);
+const voices=new Map([
+ ['silk-shift','silk-swipe'],['soft-glide','silk-pan'],['glide','silk-pan'],['whoosh','silk-zoom'],
+ ['pen-stroke','marker-line'],['brush-sweep','brush-pass'],['pop','bubble-pop'],['tone','light-ping'],
+ ['tap','paper-touch'],['tick','key-tick'],['rim','glass-ping'],['lock','magnet-snap'],['chime','glass-ding']
+]);
+function resolveMusic(music){
+ return music?.track==='modern-tech-bounce'?{...music,track:'flow-test'}:music;
+}
 function musicLibrary(){
- const {items}=JSON.parse(fs.readFileSync(local(require('./paths.cjs'),'music-library/catalog.json'),'utf8'));
+ const items=library('music-library');
  const tracks=items.filter(i=>i.reviewed===true);
  const ids=new Set();
  for(const i of tracks){
-  if(![i.id,i.file,i.title,i.author,i.license,i.sourceUrl].every(v=>typeof v==='string'&&v.trim())||
+  if(![i.id,i.file,i.title,i.author,i.license,i.sourceUrl||i.source].every(v=>typeof v==='string'&&v.trim())||
      !/^[a-f0-9]{64}$/.test(i.sha256)||!energies.includes(i.energy)||ids.has(i.id)||
      ![i.bpm,i.durationSec].every(v=>Number.isFinite(v)&&v>0)||!i.mood||i.sectionsHint==null)
    throw Error('Invalid reviewed music metadata '+i.id);
@@ -21,10 +33,10 @@ function musicSearch(o){
  const min=Number(o['bpm-min']??0),max=Number(o['bpm-max']??Number.MAX_VALUE),limit=Number(o.limit??6);
  if(!Number.isFinite(min)||min<0||!Number.isFinite(max)||max<min||!Number.isInteger(limit)||limit<1||
     o.energy!==undefined&&!energies.includes(o.energy))throw Error('Invalid music-search filters');
- const matches=musicLibrary().filter(i=>i.bpm>=min&&i.bpm<=max&&(!o.energy||i.energy===o.energy)&&
-  String(i.mood).toLowerCase().includes((o.mood??'').trim().toLowerCase())).slice(0,limit)
-  .map(({id,title,mood,bpm,durationSec,nativeRmsDb,midHighPct,sectionsHint,license,author,sourceUrl,key})=>
-   ({id,title,mood,bpm,...(key?{key:key.pitched?key.home+(key.minor?' minor':' major'):'unpitched'}:{}),durationSec,nativeRmsDb,midHighPct,sectionsHint,license,author,sourceUrl}));
+ const matches=musicLibrary().filter(i=>(!o.style||i.style===o.style)&&i.bpm>=min&&i.bpm<=max&&(!o.energy||i.energy===o.energy)&&
+  [i.id,i.title,...i.mood].join(' ').toLowerCase().includes((o.mood??'').trim().toLowerCase())).slice(0,limit)
+  .map(({id,style,title,mood,bpm,durationSec,nativeRmsDb,midHighPct,sectionsHint,license,author,sourceUrl,source,energy,loop,key})=>
+   ({id,style,title,mood,bpm,...(key?{key:key.pitched?key.home+(key.minor?' minor':' major'):'unpitched'}:{}),durationSec,nativeRmsDb,midHighPct,sectionsHint,license,author,sourceUrl,source,energy,loop}));
  return matches.length?{matches}:{matches,note:'no-match'};
 }
 function search(o){
@@ -38,14 +50,14 @@ function search(o){
   const x=JSON.parse(exclude);
   ids=new Set((x.items||x.clips||[]).filter(i=>i.usedInFinal!==false).flatMap(i=>[i.id,i.catalogId,i.sha256,i.sourceUrl,path.parse(i.localPath||'').name]));
  }
- const matches=library().filter(i=>!ids.has(i.id)&&!ids.has(i.sha256)&&!ids.has(i.page)&&
-  (json||!exclude.includes(i.page)&&!exclude.includes(i.url))&&
+ const matches=library().filter(i=>(!o.style||i.style===o.style)&&!ids.has(i.id)&&!ids.has(i.sha256)&&(!i.page||!ids.has(i.page))&&
+  (json||(!i.page||!exclude.includes(i.page))&&(!i.url||!exclude.includes(i.url)))&&
   ['material','action','energy'].every(k=>!o[k]||o[k].toLowerCase()===i[k])&&
   query.every(q=>[...i.tags,i.material,i.action,i.id].includes(q))).slice(0,limit);
  return matches.length?{matches}:{matches,note:'no-match'};
 }
-function decode(file,channels=1,rate=1){
- const buf=execFileSync('ffmpeg',['-v','error','-protocol_whitelist','file','-i',file,'-map','0:a:0',
+function decode(file,channels=1,rate=1,duration){
+ const buf=execFileSync('ffmpeg',['-v','error','-protocol_whitelist','file','-i',file,'-map','0:a:0',...(duration==null?[]:['-t',String(duration)]),
   '-af','aresample=48000,asetrate='+Math.round(SR*rate)+',aresample=48000','-ac',String(channels),'-f','f32le','-'],{maxBuffer:512*1024**2});
  return new Float32Array(buf.buffer,buf.byteOffset,buf.length/4);
 }
@@ -90,10 +102,11 @@ function analyse(file,{mergeGapMs=220}={}){
  return {duration,onsets,quietSpans,phrases,confidence,bpm,beats:bpm?onsets.map(({time})=>({time,confidence})):[]};
 }
 // Key and beat of the chosen music. Catalog tracks carry theirs; the author's own file is measured once here.
-function musicProfile(root,{track,file,inSec=0}){
+function musicProfile(root,music){
+ const {track,file,inSec=0}=resolveMusic(music);
  const c=track===undefined?null:musicLibrary().find(i=>i.id===track);
  if(c?.key)return {key:c.key,beat:c.beat??null,trackSec:c.durationSec};
- const path_=c?local(path.join(require('./paths.cjs'),'music-library'),c.file):local(root,file);
+ const path_=c?recording(c,true):local(root,file);
  const read=(...cut)=>{
   const buf=execFileSync('ffmpeg',['-v','error','-protocol_whitelist','file',...cut,'-i',path_,'-map','0:a:0','-ac','1','-ar',String(tonality.RATE),'-f','f32le','-'],{maxBuffer:512*1024**2});
   return new Float32Array(buf.buffer,buf.byteOffset,buf.length/4);
@@ -101,6 +114,38 @@ function musicProfile(root,{track,file,inSec=0}){
  const pcm=read(),part=pcm.subarray(Math.round(inSec*tonality.RATE)).subarray(0,60*tonality.RATE);
  const beat=tonality.beats(part,c?.bpm);
  return {key:tonality.key(part),beat:beat&&{...beat,firstBeatSec:beat.firstBeatSec+inSec},trackSec:pcm.length/tonality.RATE};
+}
+// Where the music itself lifts. peakAt puts that moment under the picture's biggest one, stopAt leaves a breath before it.
+const lifts=new Map();
+function loudness(file){
+ if(lifts.has(file))return lifts.get(file);
+ const pcm=decode(file),step=SR/10,env=[];
+ for(let i=0;i+step<=pcm.length;i+=step){let s=0;for(let j=i;j<i+step;j++)s+=pcm[j]**2;env.push(s/step)}
+ const sum=[0];for(const v of env)sum.push(sum.at(-1)+v);
+ const level=(a,b)=>{a=Math.max(0,Math.round(a*10));b=Math.min(env.length,Math.round(b*10));return b>a?10*Math.log10((sum[b]-sum[a])/(b-a)+1e-9):-90};
+ const out={level,seconds:env.length/10,env};lifts.set(file,out);return out;
+}
+const musicFile=(root,m)=>{const c=m.track===undefined?null:musicLibrary().find(i=>i.id===m.track);if(m.track!==undefined&&!c)throw Error('Expected one reviewed music.track or music.file');return c?recording(c,true):local(root,m.file)};
+function fitMusic(root,music,duration){
+ let m=resolveMusic(music);if(!m||m.peakAt===undefined&&m.stopAt===undefined)return m;
+ const {peakAt,stopAt,...rest}=m,at=rest.at??0;
+ for(const v of [peakAt,stopAt])if(v!==undefined&&!(Number.isFinite(v)&&v>=0))throw Error('music.peakAt / stopAt 写成片里的秒数');
+ if(peakAt!==undefined&&rest.inSec===undefined){
+  const {level,seconds,env}=loudness(musicFile(root,rest)),lead=Math.max(0,peakAt-at),all=level(0,seconds),need=Math.min(seconds,(duration??peakAt+3)-at);
+  let best=0,top=-1e9;
+  for(let t=Math.max(lead,.5);t<=seconds-1.5;t+=.1){
+   if(t-lead+need>seconds+.2)break;
+   const score=level(t,t+2.5)-level(t-2.5,t)+.6*(level(t,t+2.5)-all);
+   if(score>top){top=score;best=t}
+  }
+  // The stroke itself, not the tenth of a second it was noticed in.
+  let hit=best,rise=0;for(let i=Math.max(1,Math.round(best*10)-3);i<=best*10+4&&i<env.length;i++){const d=env[i]-env[i-1];if(d>rise){rise=d;hit=i/10}}
+  if(top>-1e9){rest.inSec=+Math.max(0,hit-lead).toFixed(2);if(rest.inSec>0)rest.fadeIn??=.12}
+ }
+ // Even a steady track can hold back a little and then open up.
+ if(peakAt>at+1&&rest.sections===undefined&&duration>peakAt+.5&&(rest.endSec??duration)>=duration)rest.sections=[{from:at,to:peakAt,db:-3.5},{from:peakAt,to:duration,db:0}];
+ if(stopAt!==undefined&&(peakAt===undefined||peakAt>stopAt))rest.drops=[...rest.drops??[],[stopAt,+Math.min(peakAt??1e9,stopAt+.9).toFixed(3),-30]];
+ return rest;
 }
 function duck(phrases,n,db,{preRollMs=80,releaseMs=200}={}){
  const pre=preRollMs/1000,post=releaseMs/1000;
@@ -118,10 +163,11 @@ function sources(root,n){
  const clips=[],cache=new Map();
  let catalog;
  function mix(e,L,R,music=false){
+  if(music)e=resolveMusic(e);
   const track=music&&e.track!==undefined;
   const c=music?(track&&musicLibrary().find(i=>i.id===e.track)):(catalog??=library()).find(i=>i.id===e.sample);
   if(track&&(!c||e.file!==undefined))throw Error('Expected one reviewed music.track or music.file');
-  const file=c?local(path.join(require('./paths.cjs'),music?'music-library':'sound-library'),c.file):local(root,music?e.file:e.sample);
+  const file=c?recording(c,music):local(root,music?e.file:e.sample);
   const {at=0,pan=0,pitchRate=1,db=0,inSec=c?.inSec??0,outSec=c?.outSec,fadeIn=c?.fadeIn??0,fadeOut=c?.fadeOut??.005}=e;
   if(![at,pan,pitchRate,db,inSec,fadeIn,fadeOut].every(Number.isFinite)||Math.abs(pan)>1||
     pitchRate<.5||pitchRate>2||inSec<0||fadeIn<0||fadeOut<0||at<0||at*SR>=n||
@@ -145,7 +191,7 @@ function sources(root,n){
   const leadSec=music?0:e.leadSec??0;
   // A shipped recording may be a cut of the original. Times always mean the original's own seconds.
   const from=c?.startsAtSec??0,total=pcm.length/2*pitchRate/SR;
-  if(from&&(inSec<from||(outSec??0)>from+total+.001)||c?.sourceSha256&&outSec>from+total+.001)
+  if(from&&(inSec<from||(outSec??0)>from+total+.001)||c?.sourceSha256&&!c.source&&outSec>from+total+.001)
    throw Error(`${c.id} only keeps ${from.toFixed(2)}–${(from+total).toFixed(2)} s of the original recording. Use that range, or download the full file from ${c.page} and pass its path as sample`);
   const start=Math.round((at-leadSec)*SR),a=Math.round((inSec-from)*SR/pitchRate);
   const b=outSec==null?pcm.length/2:Math.round((outSec-from)*SR/pitchRate);
@@ -178,7 +224,8 @@ function sources(root,n){
   // Crossfade the tail into the next head, consuming each overlap just once.
   const overlap=loop?Math.min(960,Math.floor(span/4)):0;
   const normalizationDb=track&&e.normalize!==false&&Number.isFinite(c.nativeRmsDb)
-    ?Math.max(-12,Math.min(12,-16-c.nativeRmsDb)):0;
+    ?Math.max(-12,Math.min(16,-16-c.nativeRmsDb))
+    :!music&&Number.isFinite(c?.nativePeakK60)?c.peakK60-c.nativePeakK60:0;
   const level=10**((db+normalizationDb)/20);
   for(let i=Math.max(0,-start);i<len;i++){
    const t=start+i;
@@ -197,15 +244,15 @@ function sources(root,n){
    R[t]+=right*g*Math.min(1,1+pan);
   }
   const end=inSec+Math.min(span,len)*pitchRate/SR;
-  clips.push({catalogId:c?.id,localPath:c?undefined:path.relative(local(root,".","dir"),file),sha256,role:music?'music':e.role??'action',at,inSec,
+  clips.push({catalogId:c?.id,...(c?.source?{source:c.source,author:c.author}:{}),localPath:c?undefined:path.relative(local(root,".","dir"),file),sha256,role:music?'music':e.role??'action',at,inSec,
    ...(leadSec?{leadSec,startSec:start/SR}:{}),...(loop||duration!==undefined?{loop,duration:len/SR}:{}),
-   ...(track?{normalizationDb}:{}),...(drops.length?{drops}:{}),outSec:end,db,pan,pitchRate,fadeIn,fadeOut,
+   ...(track||normalizationDb?{normalizationDb}:{}),...(drops.length?{drops}:{}),outSec:end,db,pan,pitchRate,fadeIn,fadeOut,
    edits:`clip ${inSec}–${end.toFixed(4)} s, rate ${pitchRate}, ${db} dB, pan ${pan}, fades ${fadeIn} + ${fadeOut} s`});
   return coverage;
  }
  return {mix,clips};
 }
-module.exports={decode,musicProfile,musicLibrary,musicSearch,dropEnvelope,sources,search,analyse,duck};
+module.exports={samples,voices,resolveMusic,fitMusic,loudness,musicFile,decode,musicProfile,musicLibrary,musicSearch,dropEnvelope,sources,search,analyse,duck};
 
 // Both beds use project sample indices. Take the minimum even during overlapping ramps.
 function dropEnvelope(drops,name,duration){

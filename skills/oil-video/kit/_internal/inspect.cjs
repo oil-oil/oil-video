@@ -72,6 +72,7 @@ async function inspect({request:r,primary,info,W,H,FPS,root}){
   if(r.mode==="evidence") return evidence(primary,r.times);
   if(r.mode==="track") return track(primary,r.frames,FPS,W,H);
   if(r.mode==="ground") return ground(primary,FPS,W,H);
+  if(r.mode==="scene") return scene(primary,FPS,W,H);
   if(r.mode==="handoff"){
     const cut=Number(r.at);
     if(!r.from||!r.to||!(cut>=2/FPS&&cut+2/FPS<=duration)) throw Error("Need --from, --to and two frames either side of --at");
@@ -191,8 +192,9 @@ function installGround(){
         const m=new DOMMatrix(getComputedStyle(sheet).transform);
         let synced=true;
         if(dots?.dataset.oilDots==="true"){
-          const style=getComputedStyle(dots),pair=x=>x.split(",").at(-1).trim().split(/ +/).map(parseFloat);
-          const [dx,dy]=pair(style.backgroundPosition),[gap]=pair(style.backgroundSize);
+          // Dots are a vector pattern of five cells. Older projects still tile a background.
+          const net=dots.querySelector("pattern"),style=getComputedStyle(dots),pair=x=>x.split(",").at(-1).trim().split(/ +/).map(parseFloat);
+          const [dx,dy]=net?["x","y"].map(k=>+net.getAttribute(k)):pair(style.backgroundPosition),gap=net?net.getAttribute("width")/5:pair(style.backgroundSize)[0];
           const error=v=>Math.abs(v-Math.round(v/gap)*gap);
           synced=error(m.e-dx)<1&&error(m.f-dy)<1;
         }
@@ -201,6 +203,49 @@ function installGround(){
       shots.push({t,shot,hands,grips,paper,lines,fills});
     }
     return shots;
+  };
+}
+// Where every visible thing stands, drawings included, ten times a second. Long films are read more sparsely.
+async function scene({browser,duration},fps,W,H){
+  const rate=Math.min(10,400/duration),total=Math.max(1,Math.floor((duration-1e-3)*rate)+1),shots=[];
+  await browser.evaluate("("+installScene+")()");
+  for(let i=0;i<total;i+=40){
+    const list=Array.from({length:Math.min(40,total-i)},(_,k)=>{const t=(i+k)/rate,frame=Math.round(t*fps);return [t,{globalFrame:frame,frameIndex:frame,totalFrames:Math.round(duration*fps),fps,fpsNum:fps,fpsDen:1,width:W,height:H,duration}]});
+    shots.push(...await browser.evaluate("window.__oilScene("+JSON.stringify(list)+")"));
+  }
+  return {rate,width:W,height:H,duration,shots,...await browser.evaluate("window.__oilSceneInfo()")};
+}
+function installScene(){
+  const ids=new Map(),items=[];
+  const own=el=>[...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()),count=s=>{try{return document.querySelectorAll(s).length}catch{return 0}};
+  const name=el=>{if(el.id)return "#"+CSS.escape(el.id);const c=(el.getAttribute("class")||"").trim().split(/\s+/).filter(Boolean);return c.map(x=>"."+CSS.escape(x)).find(s=>count(s)===1)??(c[0]?"."+CSS.escape(c[0]):"")};
+  window.__oilScene=async list=>{
+    const out=[];
+    for(const [t,meta] of list){
+      await window.__oilFrame(t,meta);const rows=[];
+      (function walk(el,op,parent){
+        if(/^(script|style|link|template|defs|clipPath|mask|pattern|filter|title|linearGradient|radialGradient|animate)$/.test(el.localName))return;
+        if(el.dataset?.oilOverlay!=null||el.dataset?.oilCursor||el.dataset?.role==="subtitle"||el.dataset?.talk!=null)return;
+        const cs=getComputedStyle(el);if(cs.display==="none")return;op*=+cs.opacity;
+        let me=parent;const r=el.getBoundingClientRect();
+        if(el!==document.body&&r.width>=8&&r.height>=8&&(ids.has(el)||ids.size<400)){
+          if(!ids.has(el)){ids.set(el,ids.size);const sel=name(el);items.push({sel,only:!!sel&&count(sel)===1,text:own(el),leaf:!el.children.length||own(el)||/^(svg|img|video|canvas)$/.test(el.localName),art:/^(img|video|canvas|image)$/.test(el.localName)||el.localName==="svg"&&!!el.querySelector("path,circle,ellipse,polygon,image,rect")||/^(path|rect|circle|ellipse|polygon)$/.test(el.localName)&&cs.fill!=="none",fill:cs.backgroundImage!=="none"||!/transparent|, 0\)$/.test(cs.backgroundColor)||parseFloat(cs.borderTopWidth)>0,parent,tag:el.localName})}
+          me=ids.get(el);const it=items[me];let px=0;
+          // How tall the letters stand on a 1080 screen, whatever the camera does to them.
+          if(it.text){it.words=el.textContent.replace(/\s+/g," ").trim().slice(0,40);const m=el.getScreenCTM?.(),z=m?Math.hypot(m.a,m.b):r.width/(el.offsetWidth||r.width);px=Math.round(parseFloat(cs.fontSize)*z*1080/Math.min(innerWidth,innerHeight))}
+          rows.push([me,Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height),cs.visibility==="hidden"?0:+op.toFixed(2),px]);
+        }
+        for(const c of el.children)walk(c,op,me);
+      })(document.body,1,-1);
+      out.push(rows);
+    }
+    return out;
+  };
+  window.__oilSceneInfo=()=>{
+    const films=window.__oilFilm??[],big=e=>{const r=e.getBoundingClientRect();return r.width>=innerWidth*.9&&r.height>=innerHeight*.9},kids=[...document.body.children].filter(e=>!/^(script|style|link|template)$/.test(e.localName));
+    // One thing holding everything else can be the sheet itself. Otherwise the tool wraps the page.
+    const one=kids.length===1&&big(kids[0])&&kids[0].localName!=="canvas"?name(kids[0])||kids[0].localName:"";
+    return {items,films:films.length,acts:films.reduce((n,f)=>n+f.acts.length,0),styled:!!window.OilKit?.styled,root:one,lens:window.__oilLens?.()??null};
   };
 }
 async function track({browser,duration},frames,fps,W,H){

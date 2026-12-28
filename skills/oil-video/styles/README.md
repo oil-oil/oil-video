@@ -19,6 +19,8 @@ node kit/oil.mjs style use "$PROJ" --style "$STYLE"
 
 这些风格使用 MIT 许可。
 
+样片中使用的 Sound 音效由 AI 生成，不随风格代码授权，详见[音效来源](../kit/sound-library/LICENSES.md)。
+
 风格附带的字体都按 SIL OFL 授权，来源和许可写在那套风格的 `fonts/README.md` 里，如[无边白板](freeform-canvas/fonts/README.md)。
 
 底座与子包配套使用。catalog.html 按本目录里的风格生成，可离线打开。iOS、macOS、Notion、Windows 这些名字只说明画面像哪一类界面，本产品与这些公司无关，包里自带的桌面图符是原创的。

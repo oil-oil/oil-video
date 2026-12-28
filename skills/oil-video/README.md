@@ -14,7 +14,7 @@
 
 口播模式不自动抬高弱拟音，短音效上限 −24 dBFS，可不配拟音。
 
-草片与正式版以画面时长为准，`--vo` 要求非静音口播。包络无法定位时按 `voice-unverified` 回听。再次交付时，上一版自动收进 `versions/`。外部预混单独传 `--premix`。发行许可见 [MIT 正文](LICENSE) 与[第三方清单](kit/THIRD_PARTY_LICENSES.md)。
+草片与正式版以画面时长为准，`--vo` 要求非静音口播。包络无法定位时按 `voice-unverified` 回听。再次交付时，上一版自动收进 `versions/`。外部预混单独传 `--premix`。[代码许可](LICENSE)和[音频来源](kit/THIRD_PARTY_LICENSES.md)分开记录。
 
 ## 安装
 
@@ -34,7 +34,7 @@ Pro 版会自己留意新版：平时跑命令时在后台查一次版本号，�
 - 出片需要 Node.js 22+、Chrome 或 Chromium、`ffmpeg` 和 `ffprobe`。只有校验扩展风格才需要 Ruby 和 YAML。
 - Windows 11 也能用自带的 Edge。PowerShell 拦下 `npx` 时可用 `npx.cmd`。FFmpeg 解压后，在同一窗口运行 `$env:Path = "C:\工具\ffmpeg\bin;$env:Path"`，把目录换成实际路径。
 - 已在 macOS 和 Windows 11 验证出片。照片三个系统都能自动抠，视频抠像只有 macOS 14 以上能用。Windows 需手动核对画面文字和人脸裁切。Linux 待实机验证。
-- **内置免联网资产**：21 条 CC0 1.0 真实物理 Foley 实录、6 首实听精选 CC0 商业乐曲；网页抓拍与免 Key 开源素材检索（Wikimedia / NASA / Archive / Freesound CC0）按需联网。
+- **内置免联网资产**：内置音效和配乐，含 Freesound 的 CC0 录音与 Sound 生成音频，商用范围见[音频说明](kit/THIRD_PARTY_LICENSES.md#audio)；网页抓拍与免 Key 开源素材检索（Wikimedia / NASA / Archive / Freesound CC0）按需联网。
 
 ## 配置
 
@@ -44,7 +44,7 @@ Pro 版会自己留意新版：平时跑命令时在后台查一次版本号，�
 
 从 [SKILL.md](SKILL.md) 开始。看粗片、试一段、检查成片都用 `look`，`cues` 排声音，`deliver` 出成片。
 
-做新片时，AI 会停两次等你：先看脚本和分镜，再看带声粗片。想让它一口气做完，就说“全自动”，脚本和分镜照样给你，由另一个没看过前文的 AI 替你看这两次。
+做新片时，AI 先给你三个完全不同的方向让你挑，不说风格就默认做成立体实景，再停两次等你：先看脚本和分镜，再看带声粗片。想让它一口气做完，就说“全自动”，它自己选方向，脚本和分镜照样给你，由另一个没看过前文的 AI 替你看这两次。
 
 每个画幅各用一个项目目录。专项调试见[底层命令](references/troubleshooting.md)。风格包与参考片学习见[风格协议](references/style-spec.md)和[学习流程](references/replication.md)。
 

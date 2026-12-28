@@ -19,7 +19,9 @@ function dominant(frames){
   const keys=Object.keys(advice);
   const averages=keys.map(k=>mean(frames.map(f=>f[k])));
   const stage=keys[averages.indexOf(Math.max(...averages))];
-  return {stage,tip:advice[stage],meanMsByStage:Object.fromEntries(keys.map((k,i)=>[k,round(averages[i])]))};
+  const tip=stage==="capture"&&frames.some(f=>f.canvasFrame)
+    ?"取回画面最慢，含等显卡绘制、读取画布和传输。每路直读首帧还要和截图核对。":advice[stage];
+  return {stage,tip,meanMsByStage:Object.fromEntries(keys.map((k,i)=>[k,round(averages[i])]))};
 }
 export function buildProfile(frames,{fps,slow,endT,startupMs,flushMs,muxMs,renderMs}){
   const stagesMs=Object.fromEntries([...Object.keys(advice),"total"].map(k=>[k,stats(frames.map(f=>f[k]))]));
@@ -48,6 +50,7 @@ export function buildProfile(frames,{fps,slow,endT,startupMs,flushMs,muxMs,rende
   return {
     ...dominant(frames),stagesMs,slowSegments,
     adjacentPng,
+    canvasFrames:frames.filter(f=>f.canvasFrame).length,
     oneRefreshFrames:frames.filter(f=>f.refreshes===1).length,
     startupMs:round(startupMs),encoderFlushMs:flushMs.map(round),muxMs:round(muxMs),renderMs:round(renderMs),
     note:"按每帧平均墙钟时间排序。并行各路可重叠，编码器工作时长不能从送帧阻塞反推。慢段按素材时间标注，结束点不含在内。"
@@ -56,8 +59,9 @@ export function buildProfile(frames,{fps,slow,endT,startupMs,flushMs,muxMs,rende
 
 export function profileText(report){
   const lines=["逐帧诊断　"+report.tip+" 本次有 "+report.oneRefreshFrames+" 帧只等一次刷新。"];
+  if(report.canvasFrames)lines.push("直接读取立体画布 "+report.canvasFrames+" 帧，直读首帧已与浏览器截图逐像素核对。");
   const pairs=report.adjacentPng;
-  if(pairs?.compared)lines.push("同一分片内对比了 "+pairs.compared+" 对相邻 PNG，其中 "+pairs.identical+" 对字节完全相同。每一帧都已实际截图。");
+  if(pairs?.compared)lines.push("同一分片内对比了 "+pairs.compared+" 对相邻 PNG，其中 "+pairs.identical+" 对字节完全相同。每一帧都已实际取回。");
   for(const seg of report.slowSegments){
     lines.push(seg.start.toFixed(3)+"–"+seg.end.toFixed(3)+" 秒，平均 "+seg.meanMs+" ms，最慢在 "+seg.peakTime.toFixed(3)+" 秒（"+seg.peakMs+" ms）。"+seg.tip);
     const s=seg.meanMsByStage;

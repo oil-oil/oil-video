@@ -1,7 +1,7 @@
 // The small sounds a film is full of: something set down, picked up, slid, wiped, popped.
 // Each is cut from recordings that ship with the kit, with the boom taken out before mixing.
 // The body lives between 300 and 1000 Hz and stays. Little is left above 2000, where a loud hit turns sharp.
-const path=require("node:path"),audio=require("./audio-sources.cjs"),{library}=require("./local-assets.cjs"),root=require("./paths.cjs");
+const audio=require("./audio-sources.cjs"),{library,recording:fileFor}=require("./local-assets.cjs");
 const SR=48000,TAU=2*Math.PI;
 // Second-order filters, run twice for a steep edge.
 function pass(x,hz,high){
@@ -16,7 +16,7 @@ const band=(x,lo,hi)=>{if(lo)pass(x,lo,true);if(hi)pass(x,hi,false);return x};
 const recordings=new Map(),slices=new Map();
 function recording(id){
   if(!recordings.has(id)){
-    const c=library().find(i=>i.id===id),pcm=audio.decode(path.join(root,"sound-library",c.file),2),x=new Float32Array(pcm.length/2);
+    const c=library().find(i=>i.id===id),pcm=audio.decode(fileFor(c),2),x=new Float32Array(pcm.length/2);
     for(let i=0;i<x.length;i++)x[i]=(pcm[2*i]+pcm[2*i+1])/2;
     recordings.set(id,{x,from:c.startsAtSec??0});
   }
@@ -47,24 +47,17 @@ function wipe(out,x,n,g,shape){
   for(let s=0;s<n;s+=step)for(let i=0;i<x.length&&s+i<n;i++){const j=Math.min(1,s?i/lap:1,(x.length-1-i)/lap);out[s+i]+=x[i]/m*g*Math.sin(j*Math.PI/2)*shape((s+i)/n)}
 }
 // How loud each is at 0 dB, as the ear weighs it. Matched to what stood here before, so old cue sheets keep their balance.
-const HEARD={"silk-shift": -27.5, "soft-glide": -30.5, "pointer-click": -15.6, "card-lift": -22.8, "card-drop": -19.6, "ui-pop": -17.1, "pen-stroke": -32.3, "brush-sweep": -35.3, "pop": -12, "bump": -12.5, "sheet": -17.1, "whoosh": -17.9, "whip": -11.8, "glide": -19};
+const HEARD={"pointer-click": -15.6, "card-lift": -22.8, "card-drop": -19.6, "ui-pop": -17.1, "bump": -12.5, "sheet": -17.1, "whip": -11.8};
 const swell=(rise,fall=1)=>u=>Math.sin(Math.PI*u)**rise*(1.12-.48*u)**fall;
 const MAKE={
   // Paper set down: the flat of the sheet, a knock of the table under it, a dry edge on top.
   "card-drop":(o,n,r)=>{strike(o,slice("page-turn",1.05,1.17,300,2600,r),.004,1,.05);strike(o,slice("wood-knock",.3,.39,290,1300,r*1.12),.005,.62,.05);strike(o,slice("ctrl-key",0,.05,500,2600,r*.85),.0035,.3)},
   "card-lift":(o,n,r)=>{strike(o,slice("page-turn",.29,.37,330,2800,r*1.08),.0106,.85,.04);wipe(o,slice("paper-rip",.115,.27,700,2600,r),n,.13,swell(1.5))},
-  "silk-shift":(o,n,r)=>{wipe(o,slice("air-swish",.09,.26,360,2600,r*1.12),n,.9,swell(1.8));wipe(o,slice("paper-rip",.115,.275,700,2500,r*.9),n,.55,swell(2))},
-  "soft-glide":(o,n,r)=>{wipe(o,slice("air-swish",.1,.26,320,2000,r),n,.9,swell(2));wipe(o,slice("paper-rip",.115,.275,600,2200,r*.8),n,.42,swell(2.2))},
   "pointer-click":(o,n,r)=>{strike(o,slice("wood-knock",.3,.36,300,1300,r*1.3),.0026,.5,.03);strike(o,slice("ctrl-key",0,.04,380,2300,r*.92),.0018,.75);strike(o,slice("ctrl-key",.105,.15,500,2400,r),.0158,.32);tone(o,.0024,600*r,560*r,.010,.8)},
   "ui-pop":(o,n,r)=>{strike(o,slice("water-drop",.435,.56,350,2600,r*.88),.0086,.55,.05);tone(o,.0086,560*r,780*r,.028,.9)},
-  "pen-stroke":(o,n,r)=>{wipe(o,slice("paper-rip",.115,.28,420,1500,r*.72),n,.6,u=>swell(1.7)(u)*(.82+.18*Math.sin(TAU*u*7)));wipe(o,slice("air-swish",.1,.26,340,1500,r),n,.5,swell(1.7));strike(o,slice("ctrl-key",0,.03,420,1600,r*.85),.0024,.1)},
-  "brush-sweep":(o,n,r)=>{wipe(o,slice("paper-rip",.115,.28,420,1900,r*.72),n,.75,swell(1.6));wipe(o,slice("air-swish",.1,.26,330,1700,r*.9),n,.5,swell(1.8))}
 };
-MAKE.glide=MAKE["soft-glide"];
 MAKE.sheet=(o,n,r)=>{strike(o,slice("page-turn",1.02,1.17,300,2800,r),.0907,.85,.05);wipe(o,slice("paper-rip",.115,.275,550,2500,r*.92),n,.24,swell(1.6))};
 MAKE.bump=(o,n,r)=>{strike(o,slice("wood-knock",.3,.42,280,2000,r),.0035,1,.06);strike(o,slice("page-turn",1.05,1.17,320,2200,r*.95),.004,.45,.05)};
-MAKE.pop=(o,n,r)=>{strike(o,slice("water-drop",.435,.55,330,2400,r*.8),.0062,.5,.04);tone(o,.0062,480*r,700*r,.03,.9)};
-MAKE.whoosh=(o,n,r)=>{wipe(o,slice("air-swish",.08,.27,330,2600,r*1.05),n,.95,swell(1.35));wipe(o,slice("paper-rip",.115,.275,600,2500,r*.8),n,.5,swell(1.8))};
 MAKE.whip=(o,n,r)=>{wipe(o,slice("air-swish",.09,.25,400,3200,r*1.35),n,.95,swell(1.5));wipe(o,slice("paper-rip",.115,.275,700,2900,r),n,.42,swell(1.8))};
 function tone(o,at,f0,f1,decay,g){let p=0;const s=Math.max(0,Math.round((at-.006)*SR));for(let i=s;i<o.length;i++){const t=(i-s)/SR;p+=TAU*(f0+(f1-f0)*Math.min(1,t/.05))/SR;o[i]+=g*(Math.sin(p)+.22*Math.sin(2.01*p)*Math.exp(-t/.012))*(1-Math.exp(-t/.002))**2*Math.exp(-t/decay)}}
 // The heaviest blow: the same sound with a thick middle that opens and is gone in a tenth of a second.

@@ -85,7 +85,9 @@ export function installContacts(captions){
 export async function actionScan({browser,duration},request,info,W,H,fps){
   if(request.mode==="actions"){
     const marks=await browser.evaluate('window.__oilMarks.concat([...document.querySelectorAll("[data-oil-action][data-start]")].map(el=>({kind:el.dataset.oilAction,at:Number(el.dataset.start)})))');
-    return {duration,events:info?.events??[],marks};
+    // Read the defaults embedded in this project's copy, never a newer installed style.
+    const audio=await browser.evaluate('window.OilKit?.styled?.tokens?.audio');
+    return {duration,events:info?.events??[],marks,...(audio?.shotSounds?{audio}:{})};
   }
   await browser.evaluate("("+installContacts.toString()+")("+JSON.stringify(captionSelector)+")");
   const first=Math.max(0,Math.round((request.start??0)*fps)),last=Math.min(Math.round(duration*fps),Math.round((request.end??duration)*fps));

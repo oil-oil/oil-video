@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import {musicLibrary} from './audio-sources.cjs';
+import {musicLibrary,samples} from './audio-sources.cjs';
 import fs from 'node:fs';
 import {isMain} from './is-main.mjs';
 import path from 'node:path';
@@ -142,7 +142,7 @@ export function coverage(root,{vo,premix,dependencies=[]}={}){
  }
  const cues=local(root,"cues.json","output");
  if(fs.existsSync(cues)){
-   const spec=JSON.parse(fs.readFileSync(cues,"utf8")),ids=new Set(library().map(x=>x.id));
+   const spec=JSON.parse(fs.readFileSync(cues,"utf8")),ids=new Set([...library().map(x=>x.id),...samples.keys()]);
    for(const name of [spec.music?.file,...(spec.events??[]).map(e=>e.sample).filter(x=>!ids.has(x))]){
      if(name)record(name,"audio",hash(local(root,name)));
    }

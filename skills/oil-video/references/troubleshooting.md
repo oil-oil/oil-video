@@ -36,14 +36,14 @@ window.__oilCanvasCoverage = t => visibleLabelsAt(t).map(item => ({
 
 - `try` 和 `deliver` 见[起步卡](api-cheatsheet.md)。`draft <PROJ> --ratio 16:9` 按原帧率做半尺寸草片和检查。
 - `export <PROJ> --ratio 16:9|3:4|9:16|1:1|4:5|4:3 [--width W --height H] [--fps 60|30000/1001] [--range-frames start:end --global-frame-offset N] [--fast] [--dsf 1|2] [--png-pipe|--jpeg-pipe] [上表审计选项] [--crf 17] [--vo <WAV> --duck-db -9] [--readability] [--style <styleDir>] [--title "..."]`：全片导出。`renderAt(t, meta)` 的 `meta` 含 `globalFrame/frameIndex/totalFrames/fpsNum/fpsDen/width/height/duration`。`project.json` 另可写 `auditExemptions.allowZoomOscillation`。
-- `assets add <PROJ> --id <id> --kind audio|image|video --file <path> --role <role> --license <lic> [...]`：登记外部素材到 `assets.manifest.json`。内置实录自动记入 `out/audio-used.json`，不用登记。
+- `assets add <PROJ> --id <id> --kind audio|image|video --file <path> --role <role> --license <lic> [...]`：登记外部素材到 `assets.manifest.json`。内置声音自动记入 `out/audio-used.json`，不用登记。
 - `assets verify <PROJ> [--strict]` / `assets credits <PROJ> [--out CREDITS.md] [--force] [--stdout]`：核验登记素材，生成并覆盖 `<PROJ>/CREDITS.md`。
 - `stock providers` / `search --kind image|video|music|sfx --query TEXT [--limit 8] [--provider auto|commons|nasa|archive|freesound]` / `fetch <PROJ> ...` / `batch <PROJ> ...`：从 Wikimedia、NASA、Archive、Freesound 找合法的外部素材，都不用 Key。
 - `cutout <照片> --out <png>`、`cutout <视频> --out <webm>`：自动认出主体抠成透明底，认不准时照片改用 `--grid <jpg>` 印格子、`--points|--oval|--plain` 手动抠，`media-prep fetch-logo <官网> --out <svg>` 取 logo，做法和退路见[素材](media-sourcing.md)。
 - `board <PROJ> [--no-open | --open] [--out board.html]`：素材和分镜摊成一张能改的网页，第一次自动打开。没有人看的自动测试才设 `OIL_NO_OPEN=1` 不弹窗。见[脚本画布](board.md)。
 - `preview script <PROJ>` 优先读有效的 `timing.json`，否则读 `subtitles.srt`，有音频时带声走字。`preview pace <video.mp4> --compare-out <out.mp4>` 对拍慢、忙窗口。另可用 `preview stills|animatic|trajectory|handoff`。
-- `audio search [--query TEXT] [--surface soft-ui|crisp-mechanical|coarse-physical|ambience] [--material M] [--action A] [--energy soft|medium|sharp] [--exclude <path>] [--limit 5]`：检索内置实录，附建议音量。现代界面用 `soft-ui`。
-- `audio music-search [--mood TEXT] [--bpm-min N] [--bpm-max N] [--energy low|medium|high] [--limit 6]`：可选内置 CC0 乐库检索。按段试听，检查曲目内人声与讲解是否冲突。
+- `audio search [--query TEXT] [--surface soft-ui|crisp-mechanical|coarse-physical|ambience] [--material M] [--action A] [--energy soft|medium|sharp] [--exclude <path>] [--limit 5]`：检索内置声音，附建议音量。现代界面用 `soft-ui`。
+- `audio music-search [--mood TEXT] [--bpm-min N] [--bpm-max N] [--energy low|medium|high] [--limit 6]`：按曲名或情绪检索。垫人声先试 `--mood voiceover`。
 - `audio rhythm <wav-or-mp3> [--out rhythm.json]`：离线提取瞬态 `onsets`、`quietSpans`、`phrases` 与候选 `beats`/`bpm`，用来找人声的停顿
 - `audio beats <cues.json> [--from SEC --count N --every 0.5|1|2]`：所选配乐的拍点在成片里的秒数。`audio key <音乐文件>`：自带配乐的调、音准和拍速
 - `audio <cues.json> <out.wav> [--vo voice.wav --duck-db -9] [--sfx-stem <path>]` / `audio envelope <wav> --band lowHz..highHz --out env.json` 用于分层混音。口播可直接用空 `events:[]`。有必要才加短音效，`--vo` 模式拟音峰值封顶 −24 dBFS，弱音效不补偿，先试听人声和拟音的相对响度。
@@ -70,20 +70,15 @@ window.__oilCanvasCoverage = t => visibleLabelsAt(t).map(item => ({
 
 ## 声音参数与音库
 
-新项目写 `duration`（秒）和 `events` 数组。需要配乐再加 `music.track`（曲库 ID）或 `music.file`（授权本地文件）。旧工程可保留 `groove`。
+写 `duration`（秒）和 `events`。把 `at` 放在动作到位那一刻。查[音效](../kit/sound-library/LICENSES.md)和[配乐](../kit/music-library/LICENSES.md)的来源，Sound 条目为 AI 生成。
 
-- `align: "attack"` 将内置音效裁切内的实测双声道能量峰对准 `at`，自动按 `pitchRate` 换算并取代手填提前量。默认 `align: "start"` 从 `at - leadSec` 起播。
-- `{id: "locked-hit", type: "silk-shift", at: 1.5}` 用稳定的 `ev.id` 锁定拟音微变化，前插事件不改该声波形。
-- `music.autoImpactDuck` 随撞击的 `at` 让位。用事件的 `duckAt` 单独指定让位时刻。
-- `events[].sample`（真实物理录音，默认首选）：支持本地路径或内置 21 条 CC0 1.0 目录 ID：
-  - 动作/触点与动能（18 条）：`needle-skip`、`needle-down`、`tape-switch`、`paper-rip`、`camera-shutter`、`wood-knock`、`enter-key`、`page-turn`、`glass-clink`、`water-splash`、`ctrl-key`、`air-swish`、`metal-scrape`、`water-drop`、`resonant-swell`、`film-advance`、`door-thud`、`bass-impact`；
-  - 重音默认用干净、短的：界面落定用 `card-drop` 或 `ui-pop`，有实物碰上用 `tape-switch`，要木头声才写 `wood-knock`。`bass-impact` 和 `door-thud` 又低又闷，画面上真有很重的东西砸下来才用，一条片子最多一次；
-  - 环境纹理底噪（3 条，`role: "ambience"`）：`room-tone`、`light-rain`、`cassette-hiss`（支持 `loop: true`、`duration`、`fadeIn`、`fadeOut`，循环接缝 ≤20ms 交叉淡变）。
-  - 实录可设 `inSec`、`outSec`、`db`、`pan`、`pitchRate` 和 `role`。秒数按原录音计。包里只留了常用的一段，取别处会报错并给出原录音地址。`leadSec` 默认 `0`，正值用于提前起播。
-- `events[].type`（合成拟音）
-  - 自带的声音已经去掉低沉的“咚”。要更重，就在它前面多留一段静，别加低音。看片时报“偏低沉”，换成 `tape-switch`、`page-turn` 这类，自己的音频先切掉 250 赫兹以下，但留住 300 到 1000 的身体，不然会刺耳。要用录音原来的样子，写 `lowCut:false`；
-  - Studio Foley 支持 `silk-shift`、`soft-glide`、`pen-stroke`、`brush-sweep`、`pointer-click`、`card-lift`、`card-drop`、`ui-pop`。
-  - 其他备用音色有 `click`、`tap`、`tick`、`bump`、`sheet`、`glide`、`pop`、`lock`、`kick`、`shutter`、`whoosh`、`subdrop`、`resolve`、`ratchet`；严禁拿合成器拼凑背景音乐。
+- `events[].sample` 用目录 ID 或工程内文件。落位 `card-land`、弹出 `bubble-pop`、翻页 `page-flick`、划线 `marker-line`、完成 `glass-ding`。转场从短到长试 `silk-swipe`、`silk-zoom`、`air-wide`。想听别的就用 `audio search --query 翻页`。
+- 内置动作声写 `align:"attack"`，按 `pitchRate` 换算重音位置，自动提前。AI 音效默认这样放，保留前奏，按最响的 60 毫秒配平。裁切 `inSec`、`outSec` 要留住重音。旧录音按原文件秒数取段，`lowCut:false` 可关掉目录滤波。
+- 手动定起点用 `align:"start"`，从 `at - leadSec` 播放。可调 `db`、`pan`。环境底声用 `role:"ambience"`，如 `light-rain`、`cassette-hiss`，可设 `loop:true`、`duration`、`fadeIn`、`fadeOut`。等待时试 `{"sample":"thinking-low","at":1,"loop":true,"duration":6,"db":-12}`。
+- 报错用 `error-down`，撤销用 `undo-swish`，刷新用 `refresh-spring`。成对变焦、开关按 `pairId` 找搭档。短键 `key-low` 可交替用原速和 `pitchRate:1.041`。
+- `events[].type` 可选 `pointer-click`、`card-lift`、`card-drop`、`ui-pop` 等拟音。用稳定的 `id` 锁定微变化。旧名自动换声，旧 `groove` 预设改播曲库录音，保留分段强弱和停顿，无法重编和弦或拆乐器。
+- `music.track` 选曲库 ID，日常口播试 `street-afternoon`，技术讲解试 `detail-focus`，收尾试 `slow-unfold`。混剪可用 `funk-guitar-groove`。完整曲有自然收尾，长片可设 `loop:true`，试听衔接处。自带授权音乐用 `music.file`。
+- 有旁白时传 `--vo`，内置配乐默认按说话段的实测音量再压低，留出至少 15 dB 的平均声级差。手调 `music.db`、`music.duckDb` 或 `--duck-db` 后以手调为准。让配乐给撞击让位用 `music.autoImpactDuck`，事件可用 `duckAt` 指定时刻。
 - `music`（可选配乐）：`{ file | track, mode?: "continuous"|"excerpt", loop?: boolean, inSec, outSec, at?, endSec?, db, fadeIn, fadeOut, normalize?: boolean, autoImpactDuck?: boolean, sections?: [{ from, to, db, lpfHz? }], duckMode?: "phrase"|"continuous", duckDb?: -9, drops?: [[startSec, endSec, dropDb?]] }`（自带 M/S 单声道保护与省略 `fadeOut` 自动余弦淡出）。
 - 写了节奏谱时由 `cues` 生成下面这些，每一下带 `weight`，按听到的响度排轻重。压在人声上没出声的列在 `out/audio-used.json` 的 `mutedUnderVoice`。
 - `{type:"group", id, at?, land?}`（几下是一组）。页面用 `OilKit.events.group` 登记过同名组时省略 `at` 和 `land`。

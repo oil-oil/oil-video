@@ -4,7 +4,7 @@ import {spawn,killTree,MIN} from "./run.cjs";
 import {cursorPoint} from "./look-seams.mjs";
 import {withHost} from "./render-host.mjs";
 
-export function frameCapture(b,duration,{meta,scale=1,allowSingle=true,recordFrame,settleVideo=false}){
+export function frameCapture(b,duration,{meta,scale=1,allowSingle=true,recordFrame,canvasFrame,settleVideo=false}){
   return async function snapAt(t, format = "jpeg", quality = 96, index, timing,record=false) {
     const before=timing&&performance.now();
     const budget=index!=null&&allowSingle?1:2;
@@ -20,12 +20,14 @@ export function frameCapture(b,duration,{meta,scale=1,allowSingle=true,recordFra
       ...(format === "jpeg" ? { quality } : { optimizeForSpeed: true }),
       fromSurface: true,
     });
+    const direct=canvasFrame&&format==="png"&&!record&&!settleVideo&&index!=null;
+    const frameData=direct?await canvasFrame(capture):null;
+    let {data,bytes}=frameData??await capture();
     // On a newly navigated document the first surface can still contain
     // Chromium's provisional video color conversion even after seeked.
     // Under load the provisional conversion can last for more than one
     // capture. Prime once, then compare successive post-refresh samples.
     // Only the final sample goes to the encoder. Never replay renderAt.
-    let {data}=await capture();
     if(settleVideo&&index===0&&await b.evaluate("!!document.querySelector('video')")){
       // Offline frames have vsync disabled. Give the compositor a real
       // display interval as well. Bound retries for continuously moving CSS.
@@ -37,13 +39,13 @@ export function frameCapture(b,duration,{meta,scale=1,allowSingle=true,recordFra
       }
     }
     const received=timing&&performance.now();
-    const bytes=Buffer.from(data, "base64");
+    const image=bytes??Buffer.from(data, "base64");
     if(record)recordFrame(index,metrics);
     if(timing)Object.assign(timing,metrics,{
-      capture:received-sent,unpack:performance.now()-received,
+      canvasFrame:!!bytes,capture:received-sent,unpack:performance.now()-received,
       transport:Math.max(0,sent-before-metrics.script-metrics.media-metrics.refresh)
     });
-    return bytes;
+    return image;
   };
 }
 

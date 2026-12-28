@@ -14,8 +14,9 @@ const split=pcm=>{const l=new Float32Array(pcm.length>>1),r=new Float32Array(l.l
 const KIND={sweep:["扫",[185,197,210]],tap:["轻敲",[120,143,168]],mid:["中",[76,139,217]],hit:["重",[226,75,49]],tail:["尾音",[240,166,50]],word:["逐词",[122,90,224]],land:["落定",[59,31,168]],plain:["一声",[76,139,217]]};
 const s2=t=>t.toFixed(2)+" 秒",some=(l,n=6)=>l.slice(0,n).map(t=>t.toFixed(2)).join("、")+(l.length>n?" 秒等处":" 秒");
 
-export function soundPicture({proj,film,hasAudio,cues,stem,used,events,vo,map,duration,energy,fps,turns,out}){
+export function soundPicture({proj,film,hasAudio,cues,stem,used,events,vo,map,duration,energy,fps,turns,out,onTime}){
   if(map.slow!==1)return null;
+  if(cues?.music&&proj)try{cues={...cues,music:audio.fitMusic(proj,cues.music,cues.duration??duration)}}catch{/* the mixer reports it */}
   const from=map.start,end=from+duration,off=new Set(used?.mutedUnderVoice??[]),lines=(events??[]).filter(e=>e.kind==="rhythm").map(e=>e.attributes.rhythm);
   const mix=hasAudio?split(audio.decode(film,2)):null,sfx=stem?split(audio.decode(stem,2)):null,all=[];
   for(const e of cues?.events??[]){
@@ -72,7 +73,7 @@ export function soundPicture({proj,film,hasAudio,cues,stem,used,events,vo,map,du
   if(early.length)say(`${some(early.map(o=>o.t))}的重音抢在开口之前`,"用 hit 钉到关键词上，或再晚一两帧");
   const loudTalk=heard.filter(o=>o.talk&&!["hit","mid","land"].includes(o.kind));
   if(loudTalk.length)say(`${loudTalk.length} 下压在说话上，${some(loudTalk.map(o=>o.t))}`,"挪进停顿，或去掉");
-  const late=heavy.filter(o=>Math.abs(o.gap??0)>.05);
+  const late=onTime?[]:heavy.filter(o=>Math.abs(o.gap??0)>.05);
   if(late.length)say(`重音和画面没对上：${late.slice(0,6).map(o=>`${s2(o.t)}${o.gap>0?"晚":"早"} ${Math.round(Math.abs(o.gap)*1000)} 毫秒`).join("，")}`,"声音和画面都从同一行谱取时刻");
   const facts=[],whole=mix?cueGroups.integrated(mix):null;
   if(whole!==null){

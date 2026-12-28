@@ -16,7 +16,7 @@
 
 **用玻璃说话。** 玻璃好看，是因为后面有东西。让它压在照片的明暗交界上，拖过去，看它一路变色；后面是一片灰，玻璃就白做了。壁纸也是内容：调一下色温，整张桌面一起暖起来。
 
-**远近就是镜头。** 一小块玻璃放在满屏照片的角落，是安静；一个发送键占掉半个屏幕，是紧张。同样的窗，远看、近看、只看一个角，是三个画面。
+**远近就是镜头。** 用 `F.close`、`F.wide` 走。一小块玻璃放在满屏照片的角落，是安静；一个发送键占掉半个屏幕，是紧张。同样的窗，远看、近看、只看一个角，是三个画面。
 
 ## 每件事换一种摆法
 
@@ -47,11 +47,16 @@ S.dragControl(D, {el:$("knob"), at:1.1, dur:1.7, apply(k) {   // 手拖着把手
   $("knob").style.left = 12 + 74 * k + "%"; $("k").textContent = Math.round(6500 - 3100 * k) + " K"
   D.wall.style.filter = `sepia(${.5 * k}) saturate(${1 + .1 * k}) hue-rotate(${-10 * k}deg)`
 }})
-window.DURATION = 4
-window.renderAt = t => D.render(t)
+const F = OilKit.shots(D)                          // 镜头和动作从 F 走，桌面由它带着跑
+F.close("tone", {at:0, fill:.86, hold:1.6})        // 先凑近看手拖那一下
+F.wide({at:3.1})                                   // 再退远，整张桌面都暖了
+window.DURATION = 4.6
+window.renderAt = t => F.render(t)
 renderAt(0)
 </script>
 ```
+
+镜头和动作写法见底座的 `references/shots.md`，看哪扇窗就写它的编号，窗挪了镜头自己跟。`F.stack`、`F.leave` 用在你自己放上来的东西上，窗口的开合用下面这些。
 
 `D.point(秒, 元素或坐标, {click:true})` 带指针去别处，`D.work` 放桌面上的散东西，`D.dock.el` 可以藏起来。指针默认黑色，用户说换颜色才写 `S.desktop(document.body, {cursor:"#0A66FF"})`，箭头、手和点击的圈一起变。
 

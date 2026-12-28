@@ -27,9 +27,17 @@ SOFTWARE.
 - BEN2 Base，Prama LLC，MIT。用的是 [onnx-community/BEN2-ONNX](https://huggingface.co/onnx-community/BEN2-ONNX) 转好的 ONNX 文件。
 - ONNX Runtime Web 1.31.1，Microsoft Corporation，MIT，https://github.com/microsoft/onnxruntime 。
 
+## three.js（kit/vendor/）
+
+立体场景用的 three.js 0.180.0，MIT，Copyright © 2010-2025 three.js authors，https://github.com/mrdoob/three.js 。许可全文在 [three-LICENSE](vendor/three-LICENSE)。
+
 ## Audio
 
-内置音频按各自目录记录来源和许可。详见 [21 条音效](sound-library/LICENSES.md) 和 [6 首配乐](music-library/LICENSES.md)。
+[音效](sound-library/LICENSES.md)与[配乐](music-library/LICENSES.md)逐项列出来源。Freesound 录音按各自标注的许可使用。代码许可不覆盖音频。
+
+**可以把本库的 Sound 音效、环境声和器乐配乐混入商业视频。** OpenAI 的[声音生成说明](https://help.openai.com/en/articles/20001764-generating-sound-in-chatgpt-and-codex)将视频列为用途。[使用条款](https://openai.com/policies/terms-of-use/)规定，在适用法律允许的范围内，生成者与 OpenAI 之间的输出权利归生成者。[商用问答](https://help.openai.com/en/articles/6783457-what-is-chatgpt)说明遵守条款和政策时可商用。这是 Oil Video 对本库成片用途的说明。上述材料没有专门说明第三方音频包的再授权或单独转售。
+
+发布前请人工核对第三方权利，遵守当地法律和平台的 AI 标注要求，不把生成音频说成人工创作。按[分享与发布政策](https://openai.com/policies/sharing-publication-policy/)在社交媒体分享生成结果时，需人工审查并清楚标明 AI 生成。输出可能相似，无法保证独占、取得著作权或不侵权。[服务条款第 8 节](https://openai.com/policies/service-terms/)另规定，ChatGPT 语音对话中的语音回复仅供非商业使用，不能作为音频文件分发或重新打包。本库不含这类回复。
 
 ## Wallpapers (kit/wallpapers/)
 

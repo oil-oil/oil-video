@@ -71,7 +71,7 @@ D.camera({from:[1.6, 1.9, 4.6], to:[0, .34, 0], zoom:17}); D.render()
   - 点图放大用 `matchMorph`，`anchorA`、`anchorB` 指同一主体的两处位置。主图始终在最前，只改裁口不拉伸，旁文随后接上。目标更小时自动反向缩回。主体别再写自己的入场。
   - 推近用 `portalPush`，`targetRect` 传入口元素或矩形，关键内容偏一侧时加 `focal:[0.5,0.3]`。只用于入口里本来就看得见下一幕的场合。两页无关时换 `coupledPush` 或顺势切，关键内容会被裁掉时改用 `matchMorph`。
   - 同一定位舞台的两幕可用 `OilKit.transitions.tileSweep(elA, elB, t, cutT, dur = 0.56, opts = {})`，或在导演中写 `{from:"a",to:"b",at:1,type:"tileSweep"}` 并平铺选项。时长 0.48–0.90 秒，窗口关于切点对称，须完整落在片内且不重叠。先逐格盖满，再同序退开。默认 `pattern:"diagonal"`，也可选 `left-right`、`right-left`、`top-bottom`、`radial`。`stagger` 默认 0.55，可用 0.40–0.60。横屏、四比三、竖屏默认分别为 10×6、8×6、6×10，`cols` 与 `rows` 成对给出，各为 4–16 的整数，总数最多 120。
-  - 默认从下一幕的底色与字色取三档，不用传颜色。显式指定优先，`palette` 只接受两到三个互异的不透明 `#RRGGBB`，BT.709 亮度极差至少 24。也可单给 `color` 作基色。常驻字幕置于遮幕层级 4 之上。导演可建议一声 `silk-shift`，用 `audio:false` 关闭。
+  - 默认从下一幕的底色与字色取三档，不用传颜色。显式指定优先，`palette` 只接受两到三个互异的不透明 `#RRGGBB`，BT.709 亮度极差至少 24。也可单给 `color` 作基色。常驻字幕置于遮幕层级 4 之上。导演可建议一声 `silk-swipe`，用 `audio:false` 关闭。
   - 初始化时仅登记一次 `OilKit.events.register({id:"chapter-ab",kind:"transition",subject:"board",layer:"authored",tStart:0.72,peak:1,tEnd:1.28,attributes:{type:"tileSweep"}})`。导演探针不代替事件。独立调用须采到窗外或调用 `OilKit.transitions.disposeTileSweep(stage)`，停用导演时调用 `directorInstance.dispose()`。不声明空白帧，交接前后在未被遮住的稳定画面核验主体变化。
 
 ## 按两镜的关系选过场

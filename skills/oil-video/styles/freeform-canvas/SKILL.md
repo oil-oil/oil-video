@@ -7,14 +7,14 @@ metadata:
   oil_video_extension: true
   style_id: "freeform-canvas"
   base_skill: oil-video-v2
-  min_base_version: "9.14.0"
+  min_base_version: "9.15.0"
 ---
 
 # 无边白板
 
 先想第一眼观众会等哪件事发生，再凑近让他看见哪一下改变了局面，退远看见影响了多大一片。讲到什么再添什么，添上的留着。
 
-先读 [VIDEO_STYLE.md](VIDEO_STYLE.md)，再看 [steps.jpg](steps.jpg) 的排布和 `signature.mp4` 的手感，别照抄它们的开头。参考数值在 [style.tokens.json](style.tokens.json)。真实产品保持原貌。
+先读 [VIDEO_STYLE.md](VIDEO_STYLE.md)，再看 [steps.jpg](steps.jpg) 和 `signature.mp4` 的远近、厚度和手感，别照抄里面的题目和东西。参考数值在 [style.tokens.json](style.tokens.json)。真实产品保持原貌。
 
 在 Oil Video 安装目录运行。STYLE 指向本包目录，PROJ 指向项目目录，RATIO 使用约定画幅。先套用风格，草图和动画都按说明做，什么时候给人看、什么时候出片，按 Oil Video 主流程。
 

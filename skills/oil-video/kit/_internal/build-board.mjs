@@ -21,7 +21,7 @@ const drawing=s=>{const z=[27,23,19].find(z=>cut(s,z).length*z*1.34<=124)??19;le
 const probe=file=>{const j=JSON.parse(run("ffprobe",["-v","error","-show_entries","stream=codec_type,codec_name,width,height,pix_fmt:stream_tags=alpha_mode:format=duration","-of","json",file])),v=j.streams.find(s=>s.codec_type==="video");return {w:v?.width,h:v?.height,sec:+j.format?.duration||0,codec:v?.codec_name,alpha:/^(rgba|bgra|argb|abgr|yuva|ya\d|gbrap|pal8)/.test(v?.pix_fmt??"")||v?.tags?.alpha_mode==="1"||v?.tags?.ALPHA_MODE==="1"}};
 
 // 已经写好的分镜直接拿来用：一幕一个标题，或者一张表，一行一幕。认不出的行当作画面描述。
-const PLANS=["分镜.md","storyboard.md","脚本.md"],COLS=[["say",/口播|旁白|台词|原话|voice|\bvo\b/i],["text",/上的字|屏幕字|文字|文案|字幕|标题字|\btext\b/i],["move",/在动|动作|动效|运动|转场|motion/i],["use",/素材|用到|asset/i],["need",/还缺|缺/],["title",/^(第?几?幕|标题|镜头|场景|scene|title)$/i],["see",/画面|看到|内容|visual/i]];
+const PLANS=["分镜.md","storyboard.md","脚本.md"],COLS=[["keep",/留下|留到|接着上|接上/],["say",/口播|旁白|台词|原话|voice|\bvo\b/i],["text",/上的字|屏幕字|文字|文案|字幕|标题字|\btext\b/i],["move",/在动|动作|动效|运动|转场|motion/i],["use",/素材|用到|asset/i],["need",/还缺|缺/],["title",/^(第?几?幕|标题|镜头|场景|scene|title)$/i],["see",/画面|看到|内容|visual/i]];
 const column=name=>COLS.find(([,q])=>q.test(name.trim()))?.[0],plain=s=>s.replace(/<br\s*\/?>/gi,"\n").replace(/\*\*|__|`/g,"").trim(),split=s=>s.split(/[、,，;；\n]/).map(x=>x.trim()).filter(x=>x&&!/^(无|没有|-+|—+)$/.test(x));
 const label=s=>plain(s).replace(/^(第\s*[\d一二三四五六七八九十]+\s*[幕场镜屏]|(镜头|场景|scene)\s*\d+|\d+(?=\s*([、:：｜|)）—-]|\.(?!\d)|$)))\s*[.、:：｜|)）—-]*\s*/i,"").replace(/[（(][^（()）]*\d[^（()）]*(秒|s)\s*[)）]/i,"").trim();
 export function readPlan(md){
@@ -148,7 +148,7 @@ export function buildBoard(project,out="board.html",{open="first",library=[],css
     const words=[s.title,s.see,s.move,s.text].flat().join("\n").toLowerCase(),named=i=>[i.id,i.name].some(v=>v.length>1&&words.includes(v.toLowerCase()));
     // 没写 use，就看描述里提到了哪几样
     const use=(s.use?[s.use].flat():items.filter(i=>i.file&&named(i)).map(i=>i.id)).map(u=>typeof u==="string"?{id:u}:u).filter(u=>u?.id).map(u=>({id:(find(u.id)??sketch(String(u.id),n)).id,...spot(u)})).filter((u,k,a)=>a.findIndex(x=>x.id===u.id)===k);
-    return {id:"s"+(n+1),title:label(s.title)||s.title,say:s.say??"",text:[s.text??[]].flat().join("\n"),see:s.see??"",move:s.move??"",use,need:[s.need??[]].flat(),note:s.note??"",at:s.at??null};
+    return {id:"s"+(n+1),title:label(s.title)||s.title,say:s.say??"",text:[s.text??[]].flat().join("\n"),see:s.see??"",move:[s.move??"",plain(String(s.keep??""))?"留下来的："+plain(String(s.keep??"")):""].filter(Boolean).join("\n"),use,need:[s.need??[]].flat(),note:s.note??"",at:s.at??null};
   });
   const [rw,rh]=String(said.ratio??"16:9").split(":").map(Number);
   const data={title:said.title??basename(root),ratio:[rw,rh],items,all:[said.all??[]].flat().map(id=>find(id)?.id).filter(Boolean),scenes,source:said.source,project:basename(root)};
@@ -164,11 +164,13 @@ export function buildBoard(project,out="board.html",{open="first",library=[],css
   const before=openedBefore(page),want=open==="always"||open==="first"&&!before;savePage(page,html,media,before);
   const why=want?showPage(page):open==="never"?"写了 --no-open":"",opened=want&&!why;if(opened&&!before)appendFileSync(page,OPENED);
   const bare=scenes.flatMap((s,n)=>s.use.length||s.need.length||s.see?[]:[n+1]);
+  // 相邻两幕之间要有一样东西留下来。分镜里没说，就提醒，不拦
+  const loose=said.scenes.flatMap((s,n)=>n&&!plain(String(s.keep??""))?[n+1]:[]);
   const used=new Set([...data.all,...scenes.flatMap(s=>s.use.map(u=>u.id))]);
   // 抠图前的原照片、加效果前的那一张，用的是它们做出来的成品，不算没用上
   const step=new Set(listed.flatMap(i=>[i.cutOf,i.styledOf]).filter(Boolean)),source=i=>listed.some(l=>step.has(l.id)&&resolve(root,l.localPath??"")===resolve(root,i.file));
   const linked=items.filter(i=>i.playback).map(i=>i.file);
-  return {ok:true,opened,page,...(data.opening?{opening:data.opening.note}:{}),...(why?{notOpened:why}:{}),...(linked.length?{linked,preview:"预览大文件时请保留网页和素材的相对位置"}:{}),
+  return {ok:true,opened,page,...(loose.length?{handoff:`第 ${loose.join("、")} 幕没写从上一幕留下什么。一件物品、一个形状、一个方向都行，写进 keep。确实是换话题就不用管`}:{}),...(data.opening?{opening:data.opening.note}:{}),...(why?{notOpened:why}:{}),...(linked.length?{linked,preview:"预览大文件时请保留网页和素材的相对位置"}:{}),
     next:opened?"画布已经打开。告诉用户：看看画面和口播，想改就在上面改，点右上角复制，粘贴回来。":before&&!want?"网页已经更新，请用户刷新画布。":"画布没有弹出来，把 page 的路径给用户。",
     ...(bare.length?{empty:`第 ${bare.join("、")} 幕画布上是空的，写上 use 或 see 再运行一次`}:{}),scenes:scenes.length,items:files_,unused:items.filter(i=>i.file&&!used.has(i.id)&&!source(i)).map(i=>i.id),missing:scenes.flatMap((s,n)=>s.need.map(x=>`第 ${n+1} 幕：${x}`)),noFile:lost,unreadable};
 }

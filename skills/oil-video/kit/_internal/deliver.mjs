@@ -16,6 +16,7 @@ import {exemptionRows,coverageLine} from "./qa-scope.mjs";
 import {writeFileSync,lstatSync} from "node:fs";
 import localAssets from "./local-assets.cjs";
 import { cutSheet } from "./cmp.mjs";
+import {followMoves} from "./style-motion.mjs";
 import {execFile,MIN,HOUR} from "./run.cjs";
 import { createHash } from "node:crypto";
 import { mkdir, stat, readFile, writeFile, rename, rm } from "node:fs/promises";
@@ -60,6 +61,7 @@ const { values: opts, positionals: [dir] } = parseArgs({
     dsf: { type: "string" },
     "jpeg-pipe": { type: "boolean" },
     "png-pipe": { type: "boolean" },
+    "offline-flat": { type: "boolean" },
     fresh: { type: "boolean" },
     "allow-abrupt-end": { type:"boolean" },
     "allow-static-camera": {type:"boolean"},
@@ -106,7 +108,8 @@ if (opts.help) {
     "  --workers <n>      Parallel browser workers for export\n" +
     "  --dsf <1|2>        Chromium scale (default 1 export, 0.5 draft), preserves output size\n" +
     "  --jpeg-pipe        Faster JPEG frames, pale tints may shift by 2/255\n" +
-    "  --png-pipe         Lossless PNG frames (delivery default)\n" +
+    "  --png-pipe         Force browser screenshots (delivery is lossless PNG either way)\n" +
+    "  --offline-flat     Uncap refresh for synchronous HTML/SVG exports. Stop on ineligible frames\n" +
     "  --readability      Run OCR readability check during audit\n" +
     "  --allow-grab-on-element  Suppress grab placement advice\n" +
     "  --allow-style-drift  Waive forbidden transitions but retain the drift report\n" +
@@ -128,6 +131,7 @@ if (opts.help) {
 
 if (opts.dsf !== undefined && !["1", "2"].includes(opts.dsf)) throw Error("Expected --dsf 1 or 2");
 if (opts["jpeg-pipe"] && opts["png-pipe"]) throw Error("Choose one frame pipe");
+if (opts["offline-flat"] && (opts["draft-check"] || opts["jpeg-pipe"])) throw Error("--offline-flat requires a full-quality PNG export");
 if (!dir) {
   console.error("Usage: node kit/oil.mjs export <project-dir> [--draft-check] [--ratio 16:9|9:16|3:4|4:3|4:5|1:1] [--title '...'] [--vo voice.wav] [--crf 17] [--workers 4]");
   process.exit(1);
@@ -315,6 +319,7 @@ const cuesPath = join(projDir, "cues.json");
 let mixPath = opts.premix?resolve(opts.premix):join(outDir,"mix.wav");
 const domAuditPath = join(outDir, "dom-audit.json");
 const hasCues = await exists(cuesPath);
+if(hasCues&&!opts.premix){stage="cues";const note=followMoves(projDir,dimArgs);if(note)console.error(note)}
 
 if(excerpt && opts["draft-check"]) throw Error("Choose either --range or --draft-check");
 if(opts.fast&&(excerpt||opts["draft-check"]||opts.fps&&Number(opts.fps)!==60))throw Error("--fast requires full 60fps export");
@@ -500,6 +505,7 @@ if (opts.workers) renderArgs.push("--workers", opts.workers);
 if (opts.dsf) renderArgs.push("--dsf", opts.dsf);
 if (opts["jpeg-pipe"]) renderArgs.push("--jpeg-pipe");
 if (opts["png-pipe"]) renderArgs.push("--png-pipe");
+if (opts["offline-flat"]) renderArgs.push("--offline-flat");
 // A single stretch is never cached, so there is nothing to redraw afresh.
 if (opts.fresh&&!opts.range) renderArgs.push("--fresh");
 renderArgs.push(...frameArgs);

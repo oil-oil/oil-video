@@ -8,15 +8,20 @@ import {parseArgs} from "node:util";
 import {fileURLToPath} from "node:url";
 import {isMain} from "./is-main.mjs";
 import assets from "./local-assets.cjs";
+import audio from "./audio-sources.cjs";
 import {cpus} from "node:os";
 import {checkLanes,parallel} from "./check-pool.mjs";
 import {FONT_OPT} from "./cmp.mjs";
 import {readFilm} from "./look-film.mjs";
-import {findPixels,findRims,findTracks,findGround,dragPhases,findSound,findPace,turns,merge,KINDS} from "./look-find.mjs";
+import {findPixels,findRims,findTracks,findGround,dragPhases,findSound,findLight,findPace,paceOf,turns,merge,KINDS} from "./look-find.mjs";
 import {soundPicture,soundReport} from "./look-sound.mjs";
 import {extra} from "./extras.mjs";
 import {plan} from "./build-board.mjs";
 import {inspectSeams} from "./look-seams.mjs";
+import {followMoves} from "./style-motion.mjs";
+import {findStaging} from "./look-staging.mjs";
+import {findClimax,findShape,findSlides} from "./look-arc.mjs";
+import {beatsOf,readDirection} from "./direct.mjs";
 
 const run=execFile,big={maxBuffer:1024**3};
 const USAGE=`node kit/oil.mjs look <工程目录>              渲染当前源码，找可疑时刻，再次运行自动和上一次对比
@@ -184,7 +189,7 @@ function choose(f,fps,count){
   if(f.kind==="jump"||f.kind==="back"||f.kind==="cut"){const n=f.box?3:4;return spread(at(f.at)-(n>3?2:1),at(f.at)+1,n);}
   if(f.kind==="sound")return b-a<6?spread(a-2,a+4,lead):spread(a-1,b+1,lead);
   if(f.kind==="rush")return [...spread(a-1,a+4,6),...spread(a+5,b+1,lead-6)];
-  if(["still","idle","open","flat","small","far","narrow"].includes(f.kind))return spread(a,b,4);
+  if(["still","idle","open","flat","small","far","narrow","fade","hold","even","wordy","crowd","jargon","told","level","beat","slide","music","dim","glare"].includes(f.kind))return spread(a,b,4);
   if(b-a<lead)return spread(a-2,a-3+lead,lead);
   return spread(a-2,b+2,lead);
 }
@@ -278,6 +283,7 @@ async function watch(video,proj,opts,dir,tag=""){
       }
     }
   }catch(e){notes.push("画布怎么换话题没有查成。"+String(e.stderr||e.message).trim().split("\n").at(-1).slice(0,160))}
+  if(proj&&existsSync(join(proj,opts.entry))&&/dataset\.todo|\/\/ 占位/.test(readFileSync(join(proj,opts.entry),"utf8")))notes.push("页面里还有起步用的占位，换成片子里真的东西再给人看。");
   // The moves a style made are on record. A long wait after the last one is worth a look, even over a drifting ground.
   if(proj&&map.start===0&&map.slow===1){
     const made=((json(join(dir,"events.json"))||json(join(proj,"out/events.json")))?.events??[]).filter(e=>e.kind==="style-move"),last=Math.max(...made.map(e=>e.tEnd)),wait=info.duration-last;
@@ -292,7 +298,7 @@ async function watch(video,proj,opts,dir,tag=""){
   let heard=null;
   if(info.audio||cues?.events?.length)try{
     heard=soundPicture({proj,film:video,hasAudio:info.audio,cues,stem,used:place&&json(join(place,"audio-used.json")),events:place&&json(join(place,"events.json"))?.events,
-      vo:opts.vo&&resolve(opts.vo),map,duration:info.duration,energy,fps:s.fps,turns:turns(s,moves,info.duration),out:join(dir,tag+"00-sound.png")});
+      vo:opts.vo&&resolve(opts.vo),map,duration:info.duration,energy,fps:s.fps,turns:turns(s,moves,info.duration),onTime:cues?.auto===true&&!!cues.fromMoves,out:join(dir,tag+"00-sound.png")});
   }catch(e){notes.push("声音图没有画出来。"+String(e.message).slice(0,200))}
   // Words can only be measured from the picture when there is no page to ask.
   if(read?.note)notes.push(read.note);
@@ -304,11 +310,33 @@ async function watch(video,proj,opts,dir,tag=""){
   // Part of a film has no opening and no shape of its own.
   if(map.start===0&&map.slow===1&&!opts.range){
     const talk=!!opts.vo||!!proj&&["talk.json","assets/talk.json"].some(f=>existsSync(join(proj,f)))||!!track?.parts.some(p=>Object.values(p.items).some(i=>i.talk))||going&&!cues?.events?.length;
-    const pace=findPace(s,info,{talk,lens:track?.parts[0].lens});
+    let stage={lens:null,found:[]},scene=null;
+    if(proj&&!canvas)try{scene=JSON.parse((await run(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),proj,"--entry",opts.entry,"--width",String(map.width),"--height",String(map.height),"--inspect",JSON.stringify({mode:"scene"})],big)).stdout);stage=findStaging(scene,{talk,lens:track?.parts[0].lens??null})}
+    catch(e){notes.push("镜头和淡入淡出没有查成。"+reason(e).slice(0,160))}
+    found.push(...stage.found);
+    // A sheet laid out by the page's own landings is on time by definition, and the camera's slow drift is no crawl.
+    const byMoves=cues?.auto===true&&!!cues.fromMoves;
+    for(let i=found.length;i--;)if(found[i].kind==="sound"&&byMoves||found[i].kind==="crawl"&&stage.driven)found.splice(i,1);
+    const pace=findPace(s,info,{talk,lens:track?.parts[0].lens??stage.lens,line:stage.camera});
     for(const f of pace.filter(f=>f.kind==="flat"))for(let i=found.length;i--;)if(["still","idle"].includes(found[i].kind)&&f.calm.some(([a,b])=>found[i].start<b&&found[i].end>a))found.splice(i,1);
     found.push(...pace);
+    // A dark style someone chose is not a dark scene.
+    const source=proj?existsSync(join(proj,opts.entry))?readFileSync(join(proj,opts.entry),"utf8"):"":"",solid=proj?canvas||/\.real\(|S\.place\(/.test(source):null;
+    if(solid!==false||!existsSync(join(proj,"oil-style.js")))found.push(...findLight(s,info.duration,{solid}));
+    const way=proj&&readDirection(proj);
+    if(way?.pick&&!way.flat&&proj&&!solid&&!existsSync(join(proj,"oil-style.js"))&&info.duration<=60)notes.push("默认该用立体实景，这一页却是平面。用户没指定别的风格、主角也不是真实界面的话，换回 new 搭好的立体场景。真要用平面，在 导演.md 写一行“演法：平面，因为……”。");
+    // What sets a finished film apart is what is heard. A silent bed or silent hands are said, never left to be noticed.
+    if(proj&&!talk){const cue=json(join(proj,"cues.json"));
+      if(!cue?.music)notes.push("没有配乐。在 cues.json 写 "+JSON.stringify({music:{track:"window-sketch",peakAt:beatsOf(proj,opts.entry)?.高潮??+(info.duration*.55).toFixed(1)}})+"，曲子用 node kit/oil.mjs audio music-search 按情绪挑，peakAt 是画面最高潮那一秒。有意不要就不用管。");
+      if(!cue?.events?.length)notes.push("画面里的动作都没有声音。用 F 写的动作自己带声音，自己写的动画在落地、按下、亮起那一刻补 F.sound(秒, \"wood-set\")。")}
+    if(way?.problems.length&&!way.old)notes.push("导演那一页还差："+way.problems.join("；")+"。");
+    // The shape of the whole: does it build, does it stop, does the music know.
+    const m=paceOf(s),beats=proj?beatsOf(proj,opts.entry):null,arc=[...findShape(m,info.duration,{talk,beats}),...findSlides(scene,m,{talk})];
+    if(proj&&cues?.music&&!talk)try{const q=audio.fitMusic(proj,cues.music,info.duration),l=audio.loudness(audio.musicFile(proj,q)),off=(q.inSec??0)-(q.at??0),part=t=>q.sections?.find(x=>t>=x.from&&t<x.to)?.db??0;arc.push(...findClimax(m,info.duration,(a,b)=>l.level(a+off,b+off)+part((a+b)/2),{beats,music:cues.music}))}catch{/* the mixer already reports music it cannot read */}
+    found.push(...arc);
   }
-  const list=merge(found),shown=list.slice(0,Number(opts.max));
+  // How the film is staged is one kind of advice, a broken moment another. Neither may push the other off the list.
+  const STAGING=["fade","far","small","hold","even","wordy","crowd","jargon","told","level","beat","slide","music","dim","glare"],all=merge(found),broken=all.filter(f=>!STAGING.includes(f.kind)),kept=new Set([...broken.slice(0,Number(opts.max)),...all.filter(f=>STAGING.includes(f.kind)).slice(0,4)]),list=[...all.filter(f=>kept.has(f)),...all.filter(f=>!kept.has(f))],shown=list.slice(0,kept.size);
   // Even a clean film has a fastest moment and joins worth one look.
   const usual=[];
   for(const f of energy.map((e,i)=>[e,i]).sort((a,b)=>b[0]-a[0])){
@@ -338,7 +366,7 @@ function report(r){
     const k=KINDS[f.kind];
     L.push(`### ${i+1}. ${sec(f.start)}${f.end-f.start>.03?" 到 "+sec(f.end):""} · ${f.sure?"像是":"请看这几帧，可能是"}${k.name}`,
       `- 对象：${f.who||"画面区域"}`,`- 现象：${f.what}`,...(f.also||[]).map(a=>`- 同一时刻还有：${a}`),
-      `- 多半是：${f.why||k.why}`,`- 先试：${f.fix||k.fix}`,...(k.ok?[`- 可以不改：${k.ok}`]:[]),`- 图：${f.image}`,"");
+      `- 多半是：${f.why||k.why}`,`- 先试：${f.fix||k.fix}`,...(f.line?["- 照抄，放进页面脚本里，在 renderAt 前面：","","```js",...f.line,"```",""]:[]),...(k.ok?[`- 可以不改：${k.ok}`]:[]),`- 图：${f.image}`,"");
   });
   if(r.more.length)L.push(`另有 ${r.more.length} 处较轻，没有出图：`+r.more.slice(0,12).map(m=>sec(m.at)+" "+KINDS[m.kind].name).join("，"),"");
   if(r.usual.length)L.push("## 照例看一眼","工具没看出问题，只因为这里动得最快。",...r.usual.map(u=>`- ${sec(u.at)} ${u.image}`),"");
@@ -415,6 +443,8 @@ async function current(proj,opts,dir){
   mkdirSync(dir,{recursive:true});
   // A trial is heard as well as seen. The sheet as it stands now, not the last delivery.
   let quiet=null;
+  try{quiet=followMoves(proj,["--entry",opts.entry,...(opts.ratio?["--ratio",opts.ratio]:prior?.stageWidth?["--width",String(prior.stageWidth),"--height",String(prior.stageHeight)]:[])])}
+  catch(e){quiet="音效单没有排成，用的还是上一份。"+reason(e).slice(0,200)}
   if(existsSync(join(proj,"cues.json"))||opts.vo){
     const wav=join(dir,"mix.wav"),sheet=existsSync(join(proj,"cues.json"))?join(proj,"cues.json"):null;
     try{

@@ -51,5 +51,12 @@ function hash(p){
   return digest;
  }finally{fs.closeSync(fd)}
 }
-const library=()=>JSON.parse(fs.readFileSync(local(require('./paths.cjs'),'sound-library/catalog.json'))).items;
-module.exports={local,hash,library,checkPlaceholder};
+const kit=require('./paths.cjs');
+const extra=false;
+function library(name='sound-library'){
+ const read=root=>JSON.parse(fs.readFileSync(local(root,name+'/catalog.json'))).items;
+ const items=read(kit);
+ return extra&&fs.existsSync(extra)?items.concat(read(extra)):items;
+}
+const recording=(item,music=false)=>local(path.join(extra&&item.style?extra:kit,music?'music-library':'sound-library'),item.file);
+module.exports={local,hash,library,recording,checkPlaceholder};

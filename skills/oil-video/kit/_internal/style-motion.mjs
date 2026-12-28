@@ -1,6 +1,8 @@
 // A style pack may carry its own moves in motion.js. This file reads what the
 // pack really implements, holds the guide to it, and writes the project copy.
 import vm from "node:vm";
+import {readDirection} from "./direct.mjs";
+import {musicLibrary} from "./audio-sources.cjs";
 import {createHash} from "node:crypto";
 import {execFileSync} from "./run.cjs";
 import {existsSync,readFileSync,readdirSync,writeFileSync} from "node:fs";
@@ -40,6 +42,12 @@ function install(G,meta){
     for(const [name,make] of Object.entries({...spec.parts,...spec.moves}))S[name]=(...args)=>{
       K.language?.hear(args); // so words the style supplies match the ones it was given
       const out=make({K,S,...shared},...args),c=out?.clock;
+      const sound=args.at(-1)?.sound;
+      if(c&&out.sounds?.length&&meta.tokens.audio?.shotSounds&&sound!=null&&sound!==true){
+        const own=typeof sound==="string"?{sample:sound}:sound;
+        if(sound===false)out.sounds=[];
+        else if(own.sample||own.type)out.sounds=out.sounds.map(({sample,type,...s})=>({...s,...own}));
+      }
       // Each move knows when it lands, so the sound sheet can be read from it.
       if(c&&out.sounds?.length)K.events?.register({id:meta.id+"-"+name+"-"+(count[name]=(count[name]||0)+1),kind:"style-move",subject:name,layer:"authored",
         tStart:Math.max(0,c.start),tEnd:Math.max(c.start,c.settle??c.start),attributes:{sounds:out.sounds}});
@@ -124,6 +132,10 @@ export function useStyle(project,dirs,packs){
   // A project made with an older version of the style carries that version with it. If its page still calls
   // moves the new version dropped, replacing the file would break the film, so the old one stays.
   if(old!==null){
+    const previous=[...old.matchAll(/\(window\.OilKit,\{"id":"([^"]+)","tokens":/g)].map(m=>m[1]);
+    if(packs.some(p=>p.audio?.shotSounds)&&!old.includes('"shotSounds":')&&
+      previous.length===packs.length&&packs.every((p,i)=>p.id===previous[i]))
+      return {ok:true,style:pack.id,file,kept:true,note:"沿用这个工程原有的动作和声音。要换新版，先把 oil-style.js 改名再运行 style use。"};
     const has=(t,n)=>new RegExp("^ {2,6}"+n+"\\(","m").test(t),pages=readdirSync(root).filter(f=>/\.(html|m?js)$/.test(f)&&f!==COPY).map(f=>readFileSync(join(root,f),"utf8")).join("\n");
     const gone=[...new Set([...pages.matchAll(/\.([a-z][A-Za-z0-9]*)\s*\(/g)].map(m=>m[1]))].filter(n=>has(old,n)&&!has(text,n));
     if(gone.length)return {ok:true,style:pack.id,file,kept:true,note:`这个工程是用旧版${pack.title??pack.id}做的，页面里的 ${gone.join("、")} 新版已经没有了，所以 ${COPY} 原样留着，照常改、照常出片就行。用户想换成新样子，才把 ${COPY} 挪走，重跑这条命令，再照新的 VIDEO_STYLE.md 重做画面。`};
@@ -134,9 +146,19 @@ export function useStyle(project,dirs,packs){
     page:[`<script src="/__kit__/oil-runtime.js"></script>`,`<script src="${COPY}"></script>`,...(packs.length>1?packs.map((p,i)=>`const ${"ABCDEFGH"[i]??"S"+i}=OilKit.styles["${p.id}"]`):["const S=OilKit.styled"])],
     ...(packs.length>1?{others:packs.slice(1).map((p,i)=>({style:p.id,...checkMotion(dirs[i+1],p,"").motion})),note:`指针、标题这些普通动作和最后的核对都跟 ${pack.id} 走，另外几套不核对。`}:{})};
 }
+// Prefer a complete take. Only repeat the longest recording when none covers the film.
+export function styleMusic(audio,duration,choice){
+  if(choice===false)return false;
+  if(choice)return {track:choice};
+  const ids=audio?.tracks?.value;
+  if(!Array.isArray(ids)||!ids.length)return;
+  const tracks=musicLibrary().filter(t=>ids.includes(t.id)).sort((a,b)=>a.durationSec-b.durationSec);
+  const song=tracks.find(t=>t.durationSec>=duration)??tracks.at(-1);
+  if(song)return {track:song.id,...(song.durationSec<duration?{loop:true}:{})};
+}
 // Sound times come from the moves themselves, never from a guess.
 // What each weight sounds like when nothing on screen has a voice of its own.
-const VOICES={tap:{sample:"ctrl-key"},mid:{sample:"enter-key"},hit:{sample:"tape-switch"},sweep:{type:"silk-shift"}};
+const VOICES={tap:{sample:"ctrl-key"},mid:{sample:"enter-key"},hit:{sample:"tape-switch"},sweep:{sample:"silk-swipe"}};
 const DRAWN={sweep:"~",tap:".",mid:"o",hit:"!",tail:"'",word:"*",land:"#"};
 // Out of dead silence the first thing heard is small, hard and bright, whatever the thing itself sounds like.
 const CRISP=VOICES.hit;
@@ -144,7 +166,7 @@ const CRISP=VOICES.hit;
 const CLIMB=[1,9/8,5/4,3/2,5/3,2];
 // With a rhythm on the page, its marks decide when anything sounds and how heavily. A move that
 // lands on a mark lends it its timbre. Whatever is off the marks stays silent: that is the rest.
-function scored(lines,sounds){
+function scored(lines,sounds,accent){
   const {voices={},tone}=lines[0],all=lines.flatMap(l=>l.marks.map(m=>m.at)).sort((a,b)=>a-b),events=[],hush=[],used=new Set(),tips=[];
   for(const {name,marks,slot} of lines){
     const words=marks.filter(m=>m.kind==="word").map(m=>m.at),land=marks.find(m=>m.kind==="land")?.at,first=words[0]??land,before=all.filter(t=>t<first-1e-6).at(-1);
@@ -157,11 +179,13 @@ function scored(lines,sounds){
       if(["word","land","tail"].includes(m.kind))return;
       let near=-1;sounds.forEach((s,j)=>{if(!used.has(j)&&Math.abs(s.at-m.at)<=.07&&(near<0||Math.abs(s.at-m.at)<Math.abs(sounds[near].at-m.at)))near=j});
       let own=near>=0?sounds[near]:null;if(own)used.add(near);
-      // A string of taps is one gesture: even, and all of one voice.
-      if(own&&m.kind==="tap"&&marks.filter(x=>x.kind==="tap").length>3){string??={...own};own={...string,at:m.at}}
-      // A key click is all tip. It can be light or middling, never the blow a line is built around.
-      if(own&&m.kind==="hit"&&/-key$/.test(own.sample??""))own={...(voices.hit??VOICES.hit),at:own.at};
-      if(m.kind==="hit"&&marks[i-1]?.kind==="hush")own={...CRISP,at:own?.at??m.at};
+      // With a style palette the mark supplies only missing sounds. Keep the
+      // timbre chosen on the move, even for the first hit after a rest.
+      if(!accent){
+        if(own&&m.kind==="tap"&&marks.filter(x=>x.kind==="tap").length>3){string??={...own};own={...string,at:m.at}}
+        if(own&&m.kind==="hit"&&/-key$/.test(own.sample??""))own={...(voices.hit??VOICES.hit),at:own.at};
+        if(m.kind==="hit"&&marks[i-1]?.kind==="hush")own={...CRISP,at:own?.at??m.at};
+      }
       const {db,at,...voice}=own??{...(voices[m.kind]??VOICES[m.kind]),at:m.at},run=marks.filter(x=>x.kind==="tap"),k=run.indexOf(m);
       events.push({id:name+"-"+(i+1),at:+(own?at:m.at).toFixed(4),weight:m.kind,...voice,...(voice.sample?{align:"attack"}:{}),
         ...(voice.type&&m.kind==="sweep"?{dur:+Math.max(.18,Math.min(.6,m.until-m.at)).toFixed(3)}:{}),
@@ -173,7 +197,7 @@ function scored(lines,sounds){
     const tail=marks.filter(m=>m.kind==="tail").map(m=>m.at);
     if(tail.length>1)events.push({id:name+"-tail",type:"group",weight:"tail",shape:"rise",at:tail,...(tone?{tone}:{})});
     if(words.length>1)events.push({id:name,type:"group",weight:"word",variant:0,at:words,...(land?{land}:{}),...(before===undefined?{}:{rest:+Math.max(before+slot*.8,first-4*slot).toFixed(4)}),...(tone?{tone}:{})});
-    else if(first!==undefined)events.push({id:name,at:first,weight:"hit",...VOICES.hit,align:"attack"});
+    else if(first!==undefined)events.push({id:name,at:first,weight:"hit",...(accent??VOICES.hit),align:"attack"});
     if(marks.filter(m=>m.kind==="hit").length>1)tips.push(`"${name}" 有不止一下重的，听起来就没有重点了`);
   }
   const same=new Map();for(const l of lines)same.set(l.score,(same.get(l.score)??0)+1);
@@ -184,43 +208,67 @@ function scored(lines,sounds){
     // Nobody at a keyboard can hear this, so show the shape of each phrase.
     shape:lines.filter(l=>l.marks.length).map(l=>l.marks[0].at.toFixed(2).padStart(6)+" 秒  "+l.score+"  "+l.name)};
 }
+// A recording of the user's own has no measured attack in the catalogue. Find where it really hits, so that lands on the move.
+const leads=new Map();
+function voiced(root,sample){
+  if(!sample)return {};
+  if(!sample.includes("/"))return {align:"attack"};
+  if(!leads.has(sample)){
+    const raw=execFileSync("ffmpeg",["-v","error","-nostdin","-t","4","-i",join(root,sample),"-ac","1","-ar","8000","-f","f32le","-"],{maxBuffer:8*1024**2});
+    const n=raw.length>>2;let top=0,i=0;for(let k=0;k<n;k++)top=Math.max(top,Math.abs(raw.readFloatLE(k*4)));
+    while(i<n&&Math.abs(raw.readFloatLE(i*4))<top*.6)i++;
+    leads.set(sample,+(i/8000).toFixed(4));
+  }
+  return {leadSec:leads.get(sample)};
+}
+const mark=list=>createHash("sha256").update(JSON.stringify(list)).digest("hex").slice(0,16);
+// A project made by "new" carries a sheet that follows its moves. Once a person has edited it, it is theirs.
+export function followMoves(project,args=[]){
+  const file=join(absolute(project),"cues.json");if(!existsSync(file))return null;
+  let old;try{old=JSON.parse(readFileSync(file,"utf8"))}catch{return null}
+  if(old.auto!==true)return null;
+  if(old.events?.length&&old.fromMoves!==mark([old.duration,old.events]))return "音效单你改过，没有跟着动作重排。要重排就把 cues.json 改名，再跑 cues";
+  soundSheet(project,args);return null;
+}
 export function soundSheet(project,args=[]){
   const root=absolute(project),file=join(root,"cues.json");
   // A sheet nobody has touched since it was made here follows the picture. Hand-made ones are never overwritten.
-  let music;
-  const mark=list=>createHash("sha256").update(JSON.stringify(list)).digest("hex").slice(0,16);
+  let music,auto=false;
   if(existsSync(file)){
     let old={};try{old=JSON.parse(readFileSync(file,"utf8"))}catch{/* not ours */}
-    music=old.music;
+    music=old.music;auto=old.auto===true;
     // Naming the music is yours to do here. Everything else in the sheet follows the page.
-    const only=Object.keys(old).every(k=>["duration","music","events"].includes(k))&&music&&!old.events?.length;
+    const only=Object.keys(old).every(k=>["auto","duration","music","events"].includes(k))&&(music||auto)&&!old.events?.length;
     if(!only&&(!old.fromMoves||old.fromMoves!==mark([old.duration,old.events])))throw Error("cues.json 里有你自己改过的内容，先改名再生成");
   }
-  const {events,duration,marks}=JSON.parse(execFileSync(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),root,"--inspect",JSON.stringify({mode:"actions"}),...args],{encoding:"utf8",maxBuffer:32*1024**2}));
+  const {events,duration,marks,audio}=JSON.parse(execFileSync(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),root,"--inspect",JSON.stringify({mode:"actions"}),...args],{encoding:"utf8",maxBuffer:32*1024**2}));
+  if(audio&&!existsSync(file))music=styleMusic(audio,duration,readDirection(root)?.music);
   const lines=events.filter(e=>e.attributes?.rhythm).map(e=>e.attributes.rhythm);
-  const list=events.flatMap(e=>(e.attributes?.sounds||[]).map(s=>({at:+s.at.toFixed(3),db:s.db,[s.type?"type":"sample"]:s.type??s.sample,...(s.sample?{align:"attack"}:{})}))).sort((a,b)=>a.at-b.at);
+  const list=events.flatMap(e=>(e.attributes?.sounds||[]).map(s=>({at:+s.at.toFixed(3),db:s.db,[s.type?"type":"sample"]:s.type??s.sample,...voiced(root,s.sample),...Object.fromEntries(["pitchRate","pan"].filter(k=>s[k]!==undefined).map(k=>[k,s[k]]))}))).sort((a,b)=>a.at-b.at);
   if(lines.length){
-    const {events:rows,hush,tips,shape}=scored(lines,list);
-    writeFileSync(file,JSON.stringify({fromMoves:mark([duration,rows]),duration,...(music?{music}:{}),...(hush.length?{hush}:{}),events:rows},null,2)+"\n");
+    const {events:rows,hush,tips,shape}=scored(lines,list,audio?.marks?.value?.hit);
+    writeFileSync(file,JSON.stringify({...(auto?{auto}:{}),fromMoves:mark([duration,rows]),duration,...(music?{music}:{}),...(hush.length?{hush}:{}),events:rows},null,2)+"\n");
     return {ok:true,file,count:rows.length,rhythm:shape,tips};
   }
   if(marks.length||events.length){
     const supplied=list.slice();
-    const types=new Map([["click","pointer-click"],["press","pointer-click"],["drop","card-drop"],["land","card-drop"],
-      ["drag","silk-shift"],["glide","soft-glide"],["camera","soft-glide"],["draw","pen-stroke"],["pen","pen-stroke"]]);
+    const samples=new Map([["click","mouse-click"],["press","paper-touch"],["drop","card-land"],["land","card-land"],
+      ["drag","silk-swipe"],["glide","silk-pan"],["camera","silk-zoom"],["draw","marker-line"],["pen","marker-line"],["key","key-tick"]]);
+    const palette=audio?.shotSounds?.value;
+    if(palette)for(const [kind,action] of Object.entries({click:"reach",press:"reach",drop:"drop",land:"stack",drag:"move",glide:"move",camera:"camera",draw:"draw",pen:"draw",key:"key"}))
+      if(palette[action])samples.set(kind,palette[action]);
     for(const e of events)if(e.layer==="authored"&&!e.attributes?.sounds?.length)marks.push({kind:e.kind,at:e.peak??e.tStart});
     for(const {kind,at} of marks){
       if(!Number.isFinite(at)||at<0||at>=duration||supplied.some(hit=>Math.abs(hit.at-at)<.12))continue;
       const t=+at.toFixed(3);
-      if(kind==="key")list.push({at:t,sample:"ctrl-key",align:"attack",db:-29});
-      else if(types.has(kind))list.push({at:t,type:types.get(kind),db:kind==="glide"||kind==="camera"?-27:-24});
+      if(samples.has(kind))list.push({at:t,sample:samples.get(kind),align:"attack",db:kind==="glide"||kind==="camera"?-23:kind==="key"?-20:-15});
     }
     list.sort((a,b)=>a.at-b.at);
   }
   // Two hits inside one breath read as a stutter. Keep the stronger.
   const kept=[];for(const s of list){const last=kept.at(-1);if(last&&s.at-last.at<.09){if((s.db??0)>(last.db??0))kept[kept.length-1]=s}else kept.push(s)}
   const rows=kept.map((s,i)=>({id:"move-"+(i+1),...s}));
-  writeFileSync(file,JSON.stringify({fromMoves:mark([duration,rows]),duration,...(music?{music}:{}),events:rows},null,2)+"\n");
+  writeFileSync(file,JSON.stringify({...(auto?{auto}:{}),fromMoves:mark([duration,rows]),duration,...(music?{music}:{}),events:rows},null,2)+"\n");
   return {ok:true,file,count:kept.length};
 }
 // Delivery only reminds. A page without the style's moves can still be right.

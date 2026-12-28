@@ -5,7 +5,20 @@ export const KINDS={
   open:{name:"开头没劲",weight:12,why:"片子从摆好的画面开始，事情还没发生",fix:"第 0 秒就让动作做到一半：拖着的已经拖出去半截，要掉的已经歪了，要满的只差一格",ok:"整条片子就是要安静，而且第一眼已经有一样让人想看下去的东西"},
   flat:{name:"太平了",weight:11,why:"这一段没有新的事发生，前后几幕也都差不多静",fix:"让讲到的那件东西在这一段里再变一次，凑近看它，或者退远看它影响了多大一片。没有新内容就直接剪短",ok:"有意留给人细读，或者正好是最重那一下之后的停顿"},
   small:{name:"全片没有一下是大的",weight:11.5,why:"每个动作都只动一小块，没有哪一下让人记住",fix:"挑最要紧的那一下，做得更近、更大、更快：凑近到占满画面，变完一把退远，或者让一大片东西一起变",ok:"有意安静的自述"},
-  far:{name:"镜头从头到尾一样远",weight:11.4,why:"所有东西一直是差不多的大小，看着像一张网页",fix:"要紧的那一刻凑近，变完退远。无边白板写 paper.go([{t:那一刻, to:那样东西}, {t:变完, to:paper}])",ok:"整条就是一件东西在原地变，而且它已经够大"},
+  far:{name:"镜头从头到尾一样远",weight:11.4,why:"所有东西一直是差不多的大小，看着像一张网页",fix:"要紧的那一刻凑近，变完退远",ok:"整条就是一件东西在原地变，而且它已经够大"},
+  fade:{name:"主要动作只是淡入淡出",weight:11.3,why:"到点改了透明度，东西自己没有动",fix:"让它从一个地方来：翻上来、抽出来、叠上去。at 写到位的那一秒，蓄力和声音都带好了",ok:"有意安静，或者只是陪衬"},
+  hold:{name:"一个构图用到底",weight:11.1,why:"镜头停在同一个距离，要紧的和不要紧的一样大",fix:"要紧的那一下凑近到占满大半个画面，变完再退远",ok:"这一段就是在看同一样东西自己变，而且它已经够大"},
+  even:{name:"主角不突出",weight:10.6,why:"几样东西一样大，平着排在一起",fix:"这一刻只留一个主角，做到旁边的三四倍大，或者凑近它，让别的出画",ok:"这一幕就是要两边比"},
+  wordy:{name:"画面里没有真的东西",weight:11.6,why:"用写着名字的框代替了东西本身",fix:"把东西画出来，讲钥匙就看见钥匙。常见的有现成的，别的用 SVG 画，或者用照片抠图",ok:"讲的就是一句话、一个数字，而且它占满画面"},
+  crowd:{name:"字太多或太小",weight:11.7,why:"把说明都写在了画面上",fix:"一屏留一到三处要读的，其余删掉。要读的凑近到看得清",ok:"字只是真界面里的陪衬，不用读"},
+  jargon:{name:"观众看不懂的说法",weight:8.4,why:"把文件名、版本号这类内部叫法写了上去",fix:"换成他会说的话，比如“先存的那份”“后存的那份”，或者直接用颜色和位置分",ok:"片子就是讲给懂这个的人看的"},
+  level:{name:"劲头一样平",weight:11.55,why:"每一秒都一样用力，没有铺垫，也没有最高潮",fix:"挑一下当最高潮，做得最大最快。它前面先停半秒，什么都不动。别处收一收",ok:"有意从头密到尾的快剪"},
+  beat:{name:"没照节奏表走",weight:11.6,why:"画面改过，说好的那几下没有跟着落实",fix:"停住就让所有东西都停半秒，只留一点呼吸。高潮做得比别处都大都快。时刻真的变了，就把 BEATS 改成新的",ok:"改了主意，而且新的更好"},
+  slide:{name:"像幻灯片",weight:11.65,why:"摆一样东西，配一行字，等人读完",fix:"让东西自己做出那行字说的事，或者凑近看它的一处，字能删就删",ok:"就是要停下来读一句话"},
+  dim:{name:"主角太暗",weight:11.75,why:"灯都压得很低，手机上只剩一团黑",fix:"立体场景建的时候写 light:\"night\"，夜里也看得清，再用 R.glow 在主角旁边放一盏暖灯。已经自己写了 R.light，就把 sky 提到 0.7、fill 提到 2",ok:"就黑这一下，紧接着灯就亮"},
+  glare:{name:"彩色光刺眼",weight:10.9,why:"一盏很纯的彩色灯贴着东西照，颜色糊成一片，看不出下面是什么",fix:"光的颜色往白里调一半，比如 #20ff70 换成 #b8f2cc，power 减半。想让人看到颜色，就给灯自己上色，别靠它照亮一大片",ok:"霓虹灯牌这类，主角就是那盏灯"},
+  music:{name:"配乐没跟上高潮",weight:11.35,why:"配乐从头直接放，没有对过画面",fix:"cues.json 的 music 里写 peakAt，是画面最高潮的那一秒，配乐自己会挪过去。前面想静一下再写 stopAt",ok:"有意让声音安静下来衬那一下"},
+  told:{name:"靠一行字收尾",weight:10.8,why:"结论是写出来的，不是看出来的",fix:"让主角自己变成结果：满的空了，散的归到一处，被盖住的消失。遮住字也要看得懂",ok:"前面的画面已经把结果演完了"},
   narrow:{name:"凑近了还是小",weight:9.2,why:"这样东西又窄又长，整个框进来，两边就空着",fix:"别看整个，看它要紧的那一段：to 写它里面的那一行、那颗按钮，或者写 fill:'cover', at:[.5,.2] 铺满画面，at 是看它的哪一处",ok:"就是要让人看清它的整个轮廓"},
   caption:{name:"光标碰到字幕",weight:9,why:"光标图形和字幕字框重叠",fix:"把光标路径或停留位置挪开，核对字幕可读性",ok:"有意指向字幕且没有挡住字"},
   jump:{name:"一帧突变",weight:9,why:"用 t 大于某个时刻直接切换了样式、显示或位置，中间没有过程",fix:"给这个变化一段 0.15 到 0.4 秒的过程，或让它从已有的东西里长出来。补的是过程，动作的大小和快慢别减",ok:"有意的一记快切、闪一下、砸下来，原速看着有力就留着"},
@@ -693,15 +706,15 @@ export function paceOf(s){
 }
 // Thresholds come from some twenty real films: the ones people found dull sit well under, the finished samples above.
 // lens is what a canvas knows about its own camera. Unknown stays unsaid.
-export function findPace(s,info,{talk=false,lens=null}={}){
+export function findPace(s,info,{talk=false,lens=null,line}={}){
   const m=paceOf(s),T=info.duration,out=[],at=v=>+v.toFixed(1),add=(kind,who,what,start,end,more)=>out.push({kind,who,what,start,end,at:(start+end)/2,sure:true,size:1,...more});
   if(T<5||m.length<40)return out;
   const head=mean(m.slice(0,20)),first=m.findIndex((_,i)=>mean(m.slice(i,i+4))>1.2)/10,dull=head<(talk?.12:.45);
   if(dull)add("open","开头",`前 2 秒几乎没动静，${first<0?"整条片子都没有一次大的变化":first>.25?`第一次大的变化要等到 ${at(first)} 秒`:"只有一小块在动"}`,0,2,{at:.5});
   const secs=Array.from({length:Math.floor(m.length/10)},(_,i)=>mean(m.slice(i*10,i*10+10))),still=m.filter(v=>v<.35).length/m.length,top=most(secs),peak=secs.indexOf(top);
-  const same=!talk&&T>=7&&lens?.views?.length&&most(lens.views)/Math.min(...lens.views)<1.25,far="镜头远近一直没变过",small=!talk&&T>=7&&top<2.5;
-  if(small)add("small","整条片子",`动静最大的是第 ${peak} 秒，也只动了一小块。全片有 ${Math.round(still*100)}% 的时间几乎没变`+(same?"。"+far:""),peak,peak+1);
-  else if(same)add("far","镜头",far+"，东西从头到尾差不多大",0,T,{sure:top<8});
+  const same=!talk&&T>=(lens?.pan===undefined?7:5)&&lens?.views?.length&&most(lens.views)/Math.min(...lens.views)<1.25&&!(lens.pan>.35),far="镜头远近一直没变过",small=!talk&&T>=7&&top<2.5;
+  if(small)add("small","整条片子",`动静最大的是第 ${peak} 秒，也只动了一小块。全片有 ${Math.round(still*100)}% 的时间几乎没变`+(same?"。"+far:""),peak,peak+1,same&&line?{line}:{});
+  else if(same)add("far","镜头",far+"，东西从头到尾差不多大",0,T,{sure:top<8,...(line?{line}:{})});
   // One pause is a pause. Said only when most of the film is as quiet, and later for someone speaking.
   const calm=still<.5?[]:spans(m.length,i=>m[i]<.35,1).map(([a,b])=>[a/10,Math.min(T,(b+1)/10),b>=m.length-2]).filter(([a,b])=>!(a<2&&dull)&&b-a>=(talk?7:2.9)).sort((p,q)=>q[1]-q[0]-p[1]+p[0]);
   if(calm.length){const [a,b,end]=calm[0];add("flat","整个画面",`从 ${at(a)} 秒起，${at(b-a)} 秒几乎没有变化${end?"，一直到片尾":""}${calm.length>1?"。还有 "+calm.slice(1,4).map(c=>`${at(c[0])} 到 ${at(c[1])} 秒`).join("、"):""}`,a,b,{sure:b-a>3.5&&top<8,calm,...(end?{fix:"看清结果就收，片尾停一两秒够了，把 window.DURATION 改短。不用再添东西去填"}:{})})}
@@ -711,5 +724,24 @@ export function findPace(s,info,{talk=false,lens=null}={}){
     let n=0,bare=0;for(let k=0;k<ink.length;k++){const p=q.w<q.h?(k%s.cols+.5)/s.cols:((k/s.cols|0)+.5)/s.rows;if(Math.abs(p-.5)>Math.min(q.w,q.h)/2+.03){n++;bare+=ink[k]<1}}
     if(n&&bare/n>.7)add("narrow",q.who,`${at(q.at)} 秒凑近看它，它只占画面${q.w<q.h?"宽":"高"}的 ${Math.round(Math.min(q.w,q.h)*100)}%，两边空着`,q.at,Math.min(T,q.at+.4));
   }
+  return out;
+}
+
+// Is the main thing lit, and is a coloured lamp burning a hole in the picture? Read from the tile averages, four times a second.
+// Thresholds sit between the films people called too dark or glaring and some thirty they did not.
+// solid: true for a lit scene, false for a flat page, null when only the film is known.
+export function findLight(s,T,{solid=null}={}){
+  const step=Math.max(1,Math.round(s.fps/4)),K=s.cols*s.rows,rows=[],out=[],at=v=>+v.toFixed(1),longest=l=>l.sort((a,b)=>b[1]-b[0]-a[1]+a[0])[0];
+  for(let f=0;f<s.count;f+=step){const a=s.tone[f],lum=[];let core=[0,0],spill=[0,0];
+    for(let k=0;k<K;k++){const r=a[k*3],g=a[k*3+1],b=a[k*3+2],top=Math.max(r,g,b),pure=(top-Math.min(r,g,b))/Math.max(1,top);lum.push(.2126*r+.7152*g+.0722*b);
+      // Blue is left out: skies and night are blue. Green and magenta seldom light a room.
+      [g>r*1.25&&g>b*1.12,solid&&Math.min(r,b)>g*1.3].forEach((hue,i)=>{if(hue&&pure>.24){if(top>190)core[i]++;if(top>50)spill[i]++}})}
+    lum.sort((x,y)=>x-y);const mid=lum[K>>1],bad=[0,1].find(i=>core[i]>=K*.025&&spill[i]>=K*.09&&spill[i]<=K*.7&&mid<125);
+    rows.push({t:f/s.fps,top:mean(lum.slice(Math.floor(K*.8))),mid,glare:bad===undefined?0:spill[bad]/K})}
+  const say=(kind,who,[i,j],what,sure)=>{const start=rows[i].t,end=Math.min(T,rows[j].t+step/s.fps);out.push({kind,who,what:`${at(start)} 到 ${at(end)} 秒，${what(rows.slice(i,j+1))}`,start,end,at:(start+end)/2,sure,size:1})};
+  const dim=spans(rows.length,i=>rows[i].top<88&&rows[i].mid<46,1),total=dim.reduce((n,[x,y])=>n+rows[y].t-rows[x].t+step/s.fps,0),d=longest([...dim]);
+  if(d&&rows[d[1]].t-rows[d[0]].t>=1)say("dim","主角和它周围",d,q=>`最亮的那两成画面平均只有 ${Math.round(mean(q.map(r=>r.top))/2.55)}% 亮${total>2&&dim.length>1?`，全片这样暗的一共 ${at(total)} 秒`:""}`,solid===true&&total>T*.25);
+  const g=solid===false?null:longest(spans(rows.length,i=>rows[i].glare>0,1));
+  if(g&&rows[g[1]].t-rows[g[0]].t>=.4)say("glare","彩色光",g,q=>`一片又纯又亮的颜色照满了画面的 ${Math.round(most(q.map(r=>r.glare))*100)}%`,solid===true);
   return out;
 }

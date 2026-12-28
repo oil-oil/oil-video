@@ -48,7 +48,7 @@ const S = OilKit.styled, D = S.device(document.body, {time:"9:41"}), {W, H, V, u
 const add = css => (D.el.insertAdjacentHTML("beforeend", `<div style="position:absolute;${css}"></div>`), D.el.lastElementChild)
 const lines = [[0, "谁来送？", "#0f1115"], [2, "我来送", "#0a7cff"], [4, "几点到？", "#0f1115"], [6, "六点到", "#0a7cff"], [8, "好", "#0f1115"]]   // 第几秒起，谁说的什么，一人一个颜色
 const who = k => lines.findLast(l => k * 10 >= l[0]) ?? lines[0]
-const words = add(`left:0;right:0;top:${H * .24}px;text-align:center;font-size:${(V ? 190 : 220) * u}px;font-weight:780;letter-spacing:-.05em`)
+const words = add(`left:${W * .2}px;width:${W * .6}px;top:${H * .24}px;text-align:center;font-size:${(V ? 190 : 220) * u}px;font-weight:780;letter-spacing:-.05em`)
 const clock = add(`left:0;right:0;top:${H * .24 - 90 * u}px;text-align:center;font-size:${54 * u}px;font-weight:600;color:#7b8190`)
 const x0 = W * .14, x1 = W * .86, y = H * .68, n = 40
 const bars = Array.from({length:n}, (_, i) => {   // 一段十秒的声音，每句话中间高两头低
@@ -60,11 +60,15 @@ S.tug(D, {at:.5, from:[x0, y], to:[x1, y], far:.68, dur:2.2, hold:1.5, release:"
   words.textContent = now[1]; words.style.color = now[2]; clock.textContent = `第 ${Math.floor(k * 10)} 秒`
   bars.forEach((b, i) => b.style.background = who(i / n) === now ? now[2] : "#dfe3ec")   // 正在说的这一句亮起来
 }})
+words.id = "words"; const F = OilKit.shots(D)       // 镜头和动作从 F 走，屏幕由它带着跑
+F.wide({at:0, hold:1.6}); F.close(words, {at:2.75, fill:.84})   // 手停在那一句，镜头跟着凑近
 window.DURATION = 4.2
-window.renderAt = t => D.render(t)
+window.renderAt = t => F.render(t)
 renderAt(0)
 </script>
 ```
+
+镜头凑近、退远用底座的 `F.close`、`F.wide`，写法见 `references/shots.md`，时刻写手停住的那一秒。页面里的东西由手指去动。
 
 `S.tug` 的 `release` 写 `hold` 一直按着，写 `back` 松手弹回，写 `go` 松手顺势成事。`far` 是停在这段路的几成。`D.touch(起, 止, t => [x,y])` 单独放一根手指。触点默认是半透明白圆，用户说换颜色才写 `S.device(document.body, {cursor:"#0A66FF"})`。
 
@@ -76,6 +80,6 @@ renderAt(0)
 
 ## 红线
 
-1. 画面不自己走，每次移动都看得见手指。
+1. 页面里的东西不自己走，每次移动都看得见手指。镜头可以在手停住时凑近。
 2. 不画外壳、刘海和鼠标。
 3. 照片和数字登记来源，不放认得出的陌生人。编的内容会让人当真时写明示意。

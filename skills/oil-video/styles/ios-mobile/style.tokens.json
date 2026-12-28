@@ -136,10 +136,10 @@
     "foleyPalette": {
       "value": [
         "pointer-click",
-        "soft-glide",
-        "card-drop",
+        "silk-pan",
+        "card-land",
         "card-lift",
-        "ui-pop"
+        "bubble-pop"
       ],
       "strength": "confirmed",
       "when": "foley"

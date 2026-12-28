@@ -1,6 +1,6 @@
 import {installMedia} from "./render-media.mjs";
 // Serialized into both Chrome contexts. Keep media waits on a real clock.
-function install(width,height,fps){
+function install(width,height,fps,offlineFlat){
   Object.assign(window,{__OIL_EXPORT_MODE__:true,__OIL_W__:width,__OIL_H__:height,__OIL_FPS__:fps,
     __OIL_T__:0,__OIL_ORIG_NOW__:Date.now.bind(Date),__OIL_ORIG_PERF__:performance.now.bind(performance)});
   Date.now=()=>Math.round(window.__OIL_T__*1000);
@@ -120,15 +120,21 @@ function install(width,height,fps){
         if(watch?.ready()){refreshes=1;resolve()}
         else{refreshes=2;requestAnimationFrame(resolve)}
       }));
+      // With vsync uncapped even two callbacks can be too early for video
+      // or deferred painting. Never send that frame to the encoder.
+      if(offlineFlat&&refreshBudget===1&&refreshes!==1)
+        throw Error("第 "+meta.frameIndex+" 帧不满足同步平面绘制条件。--offline-flat 只适用于声明 renderAt.oilSynchronous = true 的同步 HTML/SVG 页面，请去掉该选项重试。");
       if(profile)return {script:drawn-start,media:ready-drawn,refresh:window.__OIL_ORIG_PERF__()-ready,refreshes};
     }finally{watch?.close()}
   };
 }
-export async function configure(browser,width,height,dsf,fps){
+export async function configure(browser,width,height,dsf,fps,{offlineFlat=false}={}){
   await browser.call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:dsf,mobile:false});
-  await browser.call("Page.addScriptToEvaluateOnNewDocument",{source:"("+installMedia.toString()+")();("+install.toString()+")("+[width,height,fps].join(",")+")"});
+  await browser.call("Page.addScriptToEvaluateOnNewDocument",{source:"("+installMedia.toString()+")();("+install.toString()+")("+[width,height,fps,!!offlineFlat].join(",")+")"});
 }
-export const ready='(async()=>{await window.__oilWarming;await document.fonts?.ready;await window.__OIL_READY__?.();await window.__oilMedia(0)})()';
+// A module page may still be building its set when the document says it is done. Give it time to hand over renderAt.
+const handover="if(typeof window.renderAt!=='function'&&document.querySelector('script[type=module]'))for(let i=0;i<400&&typeof window.renderAt!=='function';i++)await new Promise(r=>setTimeout(r,25));";
+export const ready='(async()=>{'+handover+'await window.__oilWarming;await document.fonts?.ready;await window.__OIL_READY__?.();await window.__oilMedia(0)})()';
 export function cadence(rate){
   if(!/^\d+(?:[./]\d+)?$/.test(rate))throw Error("Invalid --fps");
   const [num,den="1"]=String(rate).split("/");

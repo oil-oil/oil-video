@@ -4,7 +4,7 @@
 
 - 已指定风格，直接按指定风格制作。
 - 用户没提风格就不套，画面照主流程自己定。用户想挑时，按题材主推一种，最多另给两种备选，不铺开整张风格表。
-- 想看图挑选，打开风格目录里的 `catalog.html`（没有就运行 `node kit/oil.mjs build-explorer --build-catalog` 生成）。拿不准时按需做三个方向的样段，在 `style-explorer.html` 对比。
+- 想看图挑选，打开风格目录里的 `catalog.html`（没有就运行 `node kit/oil.mjs build-explorer --build-catalog` 生成）。三个方向怎么想见[导演](direct.md)，拿不准时按需做样段，在 `style-explorer.html` 对比。
 ---
 
 ## 一、标准风格拓展包结构（兼容可独立安装的 Agent Sub-Skill）

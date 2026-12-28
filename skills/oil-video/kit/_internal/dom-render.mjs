@@ -4,6 +4,7 @@ import {buildProfile,profileText} from "./render-profile.mjs";
 import {samplePeaks} from "./render-samples.mjs";
 import {planParts} from "./render-parts.mjs";
 import {installProof} from "./render-proof.mjs";
+import {canvasPipe,installCanvasRead} from "./render-canvas.mjs";
 import {frameCapture,encodeFrames} from "./render-frames.mjs";
 import {hostLayer,checkHost} from "./render-host.mjs";
 import {installSizes,resolutionWarnings} from "./render-resolution.mjs";
@@ -62,6 +63,7 @@ const { values: opts, positionals: [dir] } = parseArgs({
     out: { type: "string" },
     profile: { type: "boolean" },
     "double-raf": { type: "boolean" },
+    "offline-flat": { type: "boolean" },
     "cursor-edges": { type: "boolean" },
     reuse:{type:"boolean"},changed:{type:"string"},fresh:{type:"boolean"},
     host:{type:"string"},"host-box":{type:"string"},"host-mask":{type:"string"},
@@ -96,9 +98,10 @@ if (opts.help) {
     "  --out <path>       Output file path\n" +
     "  --dsf <1|2>        Chromium scale (default 1 export, 0.5 draft), preserves output size\n" +
     "  --jpeg-pipe        Faster JPEG frames, pale tints may shift by 2/255\n" +
-    "  --png-pipe         Lossless PNG frames (export default)\n" +
+    "  --png-pipe         Force browser screenshots (export is lossless PNG either way)\n" +
     "  --profile          Diagnose slow sections and elements. Alone: discard the test export. With --export/--draft: keep output\n" +
     "  --double-raf       Always wait for two refreshes, including opted-in synchronous pages\n" +
+    "  --offline-flat     Uncap refresh for synchronous HTML/SVG exports. Stop on ineligible frames\n" +
     "  --reuse            Also cache full clips shorter than four seconds\n" +
     "  --changed 2..4     Always redraw this interval, verify all others\n" +
     "  --fresh            Redraw every section with the same encoding boundaries\n" +
@@ -117,6 +120,9 @@ if(dir&&!opts.export&&!opts.draft&&!opts.serve&&!opts.inspect&&!opts.smoke&&!opt
   if(opts["4k"])opts.export=true;
   else {opts.draft=true;opts.fps??="60"}
 }
+const offlineFlat=!!opts["offline-flat"];
+if(offlineFlat&&(!opts.export||opts.draft||opts["double-raf"]||opts["jpeg-pipe"]||opts.inspect||opts.smoke||opts.serve||opts.sheet||opts.still!=null))
+  throw Error("--offline-flat requires a PNG --export without --double-raf");
 const reuse=opts.reuse||opts.changed!=null||opts.fresh;
 const cacheable=(opts.export||opts.draft)&&!opts.profile&&!opts.range&&!opts["range-frames"]&&Number(opts.slow)===1;
 if(reuse&&!cacheable)
@@ -298,9 +304,12 @@ async function buildPreviewHtml(entry, w, h, fps) {
 </html>`;
 }
 
+const canvas=process.platform==="darwin"&&opts.export&&!isDraft&&!offlineFlat&&!opts["png-pipe"]&&!opts["jpeg-pipe"]
+  &&scale===1&&Number(opts.dsf??1)===1&&W*H<=1920*1080?canvasPipe(W,H):null;
 const server = createServer(async (req, res) => {
   try {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+    if(canvas?.accept(req,res,pathname))return;
     if (pathname === "/favicon.ico") {
       res.writeHead(204);
       res.end();
@@ -344,9 +353,11 @@ let cache;
 const t0 = performance.now();
 
 async function openPreparedBrowser({ dsf = 1, probeWebgl = false, errors:issues=errors, reference=false } = {}) {
-  const b = await launchMutedChrome(issues,{mediaChecks:true,reference});
+  const b = await launchMutedChrome(issues,{mediaChecks:true,reference,offlineFrames:offlineFlat});
   try {
-    await configure(b,W,H,dsf,FPS*SLOW);
+    await configure(b,W,H,dsf,FPS*SLOW,{offlineFlat});
+    const readCanvas=canvas&&!reference&&issues===errors;
+    if(readCanvas)await b.call("Page.addScriptToEvaluateOnNewDocument",{source:"("+installCanvasRead.toString()+")()"});
     if(opts.inspect&&JSON.parse(opts.inspect).mode==="actions"){
       const {listenActions}=await import("./action-marks.mjs");
       await b.call("Page.addScriptToEvaluateOnNewDocument",{source:"("+listenActions.toString()+")()"});
@@ -387,6 +398,7 @@ async function openPreparedBrowser({ dsf = 1, probeWebgl = false, errors:issues=
     }
 
     const snapAt=frameCapture(b,duration,{meta,scale,
+      canvasFrame:readCanvas?await canvas.prepare(b,new URL(pageUrl).origin):null,
       allowSingle:!!(opts.export||isDraft)&&!opts["double-raf"],
       recordFrame:(index,metrics)=>cache.record(index,metrics)});
 
@@ -517,7 +529,7 @@ try {
     const reqWorkers = opts.workers != null ? Number(opts.workers) : autoWorkers;
     const cursorEdges=opts["cursor-edges"]?{}:undefined;
     cache=cacheable&&(reuse||duration>=4)?planParts(root,inputs,{entry:opts.entry,duration,totalFrames,fps:FPS,fpsNum,fpsDen,offset,host,edges:!!cursorEdges,
-      W,H,dsf,outW,outH,crf:CRF,usePngPipe,draft:isDraft,workers:reqWorkers,doubleRaf:!!opts["double-raf"],chrome:await primary.browser.call("Browser.getVersion")},opts.changed,opts.fresh):null;
+      W,H,dsf,outW,outH,crf:CRF,usePngPipe,draft:isDraft,workers:reqWorkers,doubleRaf:!!opts["double-raf"],offlineFlat,chrome:await primary.browser.call("Browser.getVersion")},opts.changed,opts.fresh):null;
     const workerLimit=Math.max(1,Math.min(8,Number.isFinite(reqWorkers)?Math.floor(reqWorkers):1,Math.floor(totalFrames/30)||1));
     const bind=prep=>prep.browser.evaluate("window.__oilFiles="+JSON.stringify(cache.files)+";window.__oilChangedMedia="+JSON.stringify(cache.changedMedia)+";true");
     if(cache)await bind(primary);
@@ -713,6 +725,7 @@ try {
       crf: CRF,
       slow: SLOW,
       pipe: usePngPipe ? "png" : "jpeg",
+      ...(offlineFlat?{offlineFlat:true}:{}),
       frames: totalFrames,fpsNum,fpsDen,globalFrameStart:offset+Math.round(startT*FPS),
       durationSec: Number((totalFrames / FPS).toFixed(3)),
       hasAudio: !!audioAbs,

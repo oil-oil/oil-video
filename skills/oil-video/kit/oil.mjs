@@ -17,7 +17,7 @@ ask();
 if(/^(look|deliver)$/.test(process.argv[2]))process.on("exit",code=>{if(!code)tell()});
 const routes=new Map(["style-spec","audio-kit","preview","assets","dom-render","dom-check","audit","build-explorer","build-review","capture-asset","media-prep","analyze-ref","style-pack","cmp","stock","cutout","timing-from-srt","look"].map(name=>[name,name]));
 routes.set("export","deliver");routes.set("style","style-spec");routes.set("audio","audio-kit");routes.set("render","dom-render");routes.set("try","look");
-routes.set("chapters","chapters");routes.set("sticker","sticker");routes.set("board","build-board");
+routes.set("chapters","chapters");routes.set("sticker","sticker");routes.set("board","build-board");routes.set("new","new-project");
 // Sound follows the page itself and needs no style.
 if(process.argv[2]==="cues")process.argv.splice(2,1,"style","cues");
 const own=routes.has(process.argv[2])?null:extraCommand(process.argv[2]),sub=own??routes.get(process.argv[2]);
@@ -41,7 +41,7 @@ try{
 // Commands are run from the installed skill, so a relative project or output would be written into it.
 {
   const a=process.argv,home=resolve(import.meta.dirname,".."),inside=p=>p&&!isAbsolute(p)&&!p.startsWith("-")&&(resolve(p)+sep).startsWith(home+sep),two=/^(style (use|cues)|assets (add|verify|credits)|stock (fetch|batch)|preview (stills|script|animatic|trajectory|handoff))$/;
-  const at=two.test(a[2]+" "+a[3])?4:/^(deliver|draft|export|render|try|cues|board|look)$/.test(a[2])?3:-1;
+  const at=two.test(a[2]+" "+a[3])?4:/^(deliver|draft|export|render|try|cues|board|look|new)$/.test(a[2])?3:-1;
   const bad=[a[at],...a.map((v,i)=>/^--(out|proj|sfx-stem)$/.test(a[i-1])?v:/^--(out|proj)=/.test(v)?v.slice(v.indexOf("=")+1):null)].find(inside);
   if(bad){console.log(JSON.stringify({ok:false,stage:"arguments",error:`${bad} 会落在 Skill 目录里（${resolve(bad)}）。在这里运行时，工程和输出都写完整路径，例如 ${resolve(homedir(),"我的片子")}`}));process.exit(1)}
 }
@@ -54,6 +54,8 @@ if(sub){
   process.exit(child.status??1);
 }
 const usage = [
+  "建工程    node kit/oil.mjs new <PROJ> [--style 风格] [--place wall|desk|dark]",
+  "          分镜定了就跑。镜头、动作、声音都接好，打开就能改",
   "看粗片    node kit/oil.mjs look <PROJ> [--range 2..5]",
   "          渲出半尺寸、原帧率的粗片，列出可疑时刻。写 --range 只看那几秒，改完原样再跑",
   "排声音    node kit/oil.mjs cues <PROJ>",

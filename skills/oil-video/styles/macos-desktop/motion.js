@@ -2,6 +2,8 @@
 OilStyle.define({
   id:"macos-desktop",
   signature:"windowOverview",
+  // 新工程从这几样起步，见 node kit/oil.mjs new --style
+  start:{open:'S.desktop(document.body, {wallpaper:"/__kit__/wallpapers/waves-arctic.jpg", tone:"light", app:"访达", time:"9:41"})',into:"D.work"},
   defaults:{
     "canvas.createOSCursor":{variant:"macos"},
     "titles.create":{mode:"lines"}
@@ -120,7 +122,7 @@ OilStyle.define({
           const {t}=o,r=w.rect,d=Math.hypot(o.to[0]-r.x,o.to[1]-r.y),T=o.dur??clamp(.6+d/u/2600,.6,1.2),k=q=>K.ease.handPull(clamp((q-t-.1)/(T-.1))),at=q=>[lerp(r.x,o.to[0],k(q)),lerp(r.y,o.to[1],k(q))];
           const slow=q=>{let x=0,y=0,n=0;for(let i=0;i<24;i++){const s=(i+.5)*.02,g=Math.exp(-9*s)*Math.sin(11*s),p=at(q-s);x+=g*p[0];y+=g*p[1];n+=g}return [x/n,y/n]};
           layers.push((q,pose)=>{const p=pose.get(w.id);if(q<=t)return;const a=at(q),b=slow(q),dx=(b[0]-a[0])*.42,dy=(b[1]-a[1])*.16;p.x+=a[0]-r.x;p.y+=a[1]-r.y;p.lift=Math.max(p.lift,ramp(q,t,.16)*(1-ramp(q,t+T,.2)));if(q<t+T+.6)p.quad=[[p.x,p.y],[p.x+p.w,p.y],[p.x+dx,p.y+p.h+dy],[p.x+p.w+dx,p.y+p.h+dy]]});
-          activate(w.id,t);say({t,until:t+T,grab:true,to:q=>{const a=at(q);return [a[0]+r.w*.76,a[1]+36*u]},mood:o.mood});return {el:w.el,start:t,land:t+T,sounds:[{at:t,sample:"ctrl-key",db:-18},{at:t+T,type:"card-drop",db:-18}]}
+          activate(w.id,t);say({t,until:t+T,grab:true,to:q=>{const a=at(q);return [a[0]+r.w*.76,a[1]+36*u]},mood:o.mood});return {el:w.el,start:t,land:t+T,sounds:[{at:t,sample:"ctrl-key",db:-18},{at:t+T,sample:"card-land",db:-12}]}
         }});
         function activate(id,at){D.activate(id,at)}
       }
@@ -235,7 +237,7 @@ OilStyle.define({
       const mark=()=>{const r=layout().get(pick);return [r.x+r.w*.52,r.y+r.h*.56]};
       D.point(open-.05,from??(()=>{const [x,y]=mark();return [x+room.w*(x<room.w/2?.22:-.22),y+room.h*.2]}));D.point(click,mark,{click:true});
       const clock={start:open,peak:open+.13,click,settle:click+.55};
-      return {clock,sounds:[{at:open+.13,type:"silk-shift",db:-21},{at:click,sample:"ctrl-key",db:-17}]};
+      return {clock,sounds:[{at:open+.13,sample:"silk-swipe",db:-21},{at:click,sample:"ctrl-key",db:-17}]};
     },
     // 从图标、搜索框或缩略图里长出来。close 时缩回去：指针自己去点最前那扇窗的收起键，挨着收的几扇只点一次。
     openWindow({clamp,spring,ramp,lerp},D,id,{at,from="dock:finder",close,to=from}){
@@ -261,7 +263,7 @@ OilStyle.define({
         p.scale*=S;
       });
       if(icon>=0)D.bounces.push({icon,at});
-      const sounds=[{at:at+.02,type:"ui-pop",db:-20}];if(close!==undefined)D.closing(id,close,sounds);
+      const sounds=[{at:at+.14,sample:"bubble-pop",db:-14}];if(close!==undefined)D.closing(id,close,sounds);
       return {clock:{start:at,peak:at+.14,settle:at+.55},sounds};
     },
     // 玻璃搜索框。打一句人话，回车，结果从框里散成窗口。
@@ -312,14 +314,15 @@ OilStyle.define({
         if(src() instanceof Element)src().style.visibility=gone?"":"hidden";
       });
       if(click)D.tap(at-.12,from);
-      return {el:box,clock:{start:at,peak:at+.14,settle:at+.55,fill},sounds:[{at,type:"ui-pop",db:-20},...(spread?[{at:fill-.05,sample:"ctrl-key",db:-17}]:[]),...(fill!==undefined?[{at:fill+.16,type:"silk-shift",db:-21}]:[])]};
+      return {el:box,clock:{start:at,peak:at+.14,settle:at+.55,fill},sounds:[{at:at+.14,sample:"bubble-pop",db:-14},...(spread?[{at:fill-.05,sample:"ctrl-key",db:-17}]:[]),...(fill!==undefined?[{at:fill+.16,sample:"silk-swipe",db:-21}]:[])]};
     },
     // 拖窗里的一个把手。apply(k) 同时改把手和它管的一切，手永远贴着把手。
     dragControl({K,clamp},D,{el,at,dur=1.2,apply}){
-      const start=at+.06,k=t=>K.ease.handPull(clamp((t-start)/dur)),mid=t=>{apply(k(t));const b=D.at(el,t);return [b.x+b.w/2,b.y+b.h/2]};
+      // 手会先问一眼前后几刻在哪，问完要把东西放回这一刻
+      let now=null;const start=at+.06,k=t=>K.ease.handPull(clamp((t-start)/dur)),mid=t=>{apply(k(t));const b=D.at(el,t);if(now!==null)apply(k(now));return [b.x+b.w/2,b.y+b.h/2]};
       D.point(at-.06,()=>mid(at-.06));D.point(start+dur+.03,()=>mid(start+dur+.03));
       D.holds.push({a:at-.02,b:start+dur+.02,at:mid,mode:"pointer"});
-      D.frames.push(t=>apply(k(t)));
+      D.frames.push(t=>{now=t;apply(k(t))});
       return {clock:{start:at,peak:start+dur*.4,settle:start+dur},sounds:[{at,sample:"ctrl-key",db:-17}]};
     },
     // 拎起一张图放进另一扇窗。落区先亮，松手后内容从落点铺开。
@@ -344,7 +347,7 @@ OilStyle.define({
       D.holds.push({a:at,b:end,at:spot});
       const home=[...D.windows.values()].find(w=>w.el.contains(to));if(home)D.activate(home.id,end);
       D.point(at-.04,()=>{know();return grab()});D.point(end+.02,()=>{know();return aim()});
-      return {clock:{start:at,peak:at+.06+dur*.4,drop:end,settle:end+.6},sounds:[{at:at,sample:"ctrl-key",db:-17},{at:end,type:"card-drop",db:-17}]};
+      return {clock:{start:at,peak:at+.06+dur*.4,drop:end,settle:end+.6},sounds:[{at:at,sample:"ctrl-key",db:-17},{at:end,sample:"card-land",db:-11}]};
     }
   }
 });

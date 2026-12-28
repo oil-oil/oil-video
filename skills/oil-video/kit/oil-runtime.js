@@ -3192,11 +3192,17 @@
     const veil=(n,key,on)=>{const L=book(n),now=n.style.visibility;if(L.seen===null||now!==L.seen)L.was=now;on?L.hide.set(key,1):L.hide.delete(key);const v=L.hide.size?"hidden":L.was;if(now!==v)n.style.visibility=v;L.seen=n.style.visibility};
     // Where it stands at second t: what the page did with it, plus every earlier trip that has ended.
     const stand=(n,t,self)=>{
-      const L=book(n),was=n.getAttribute("style");let b;
-      try{n.style.translate=L.page;n.style.rotate=n.style.scale="";
-        const m=space.box.layout&&(L.page||getComputedStyle(n).transform!=="none")?new DOMMatrix(getComputedStyle(n).transform):null;
-        if(m&&space.box.live){const r=space.box.live(n),w=n.offsetWidth*Math.hypot(m.a,m.b),h=n.offsetHeight*Math.hypot(m.c,m.d);b={x:r.x+(r.w-w)/2,y:r.y+(r.h-h)/2,w,h,turn:Math.atan2(m.b,m.a)}}else b={...space.box(n,t)}}
-      finally{was===null?n.removeAttribute("style"):n.setAttribute("style",was)}
+      const L=book(n);let b;
+      // A paper layout reads offsets. Clearing and restoring the element's own
+      // motion before every hand sample needlessly invalidates style and layout.
+      if(space.box.layout&&!L.page&&getComputedStyle(n).transform==="none")b={...space.box(n,t)};
+      else{
+        const was=n.getAttribute("style");
+        try{n.style.translate=L.page;n.style.rotate=n.style.scale="";
+          const m=space.box.layout&&(L.page||getComputedStyle(n).transform!=="none")?new DOMMatrix(getComputedStyle(n).transform):null;
+          if(m&&space.box.live){const r=space.box.live(n),w=n.offsetWidth*Math.hypot(m.a,m.b),h=n.offsetHeight*Math.hypot(m.c,m.d);b={x:r.x+(r.w-w)/2,y:r.y+(r.h-h)/2,w,h,turn:Math.atan2(m.b,m.a)}}else b={...space.box(n,t)}}
+        finally{was===null?n.removeAttribute("style"):n.setAttribute("style",was)}
+      }
       const k=b.w/(n.offsetWidth||1)||1;for(const e of L.trips)if(e!==self&&e.t<(self?.t??t)){const [x,y]=e.by();b.x+=x*k;b.y+=y*k}
       return b};
     // Taken up again before it has quite settled: the earlier trip ends there and then.
@@ -3281,7 +3287,7 @@
           a.copy.style.transform=`translate(${p[0].toFixed(2)}px,${p[1].toFixed(2)}px) rotate(${(r+(g.h.turn??0)*180/Math.PI).toFixed(3)}deg) skewX(${skew.toFixed(3)}deg) scale(${S.toFixed(5)}) translate(${-W}px,${-H}px)`;
         }});
       say({who:()=>named("叼走",el),t,call:t,get until(){return G0()},grab:true,do:"grab",to:q=>hand(held(q),q),mood},by);
-      return {el,start:t,get land(){return G0()},get next(){return ready(G0())},get again(){return ready(G0()+(G().bend?.72:.6),0)},hand:held,sounds:[{at:t+.05,sample:"tape-switch",db:-17},{get at(){return G0()},type:"pop",db:-15}]};
+      return {el,start:t,get land(){return G0()},get next(){return ready(G0())},get again(){return ready(G0()+(G().bend?.72:.6),0)},hand:held,sounds:[{at:t+.05,sample:"tape-switch",db:-17},{get at(){return G0()},sample:"bubble-pop",db:-9}]};
     }
     // Take it by a corner, wind up, let go. It spins away. What lay under it stays.
     function toss(el,{t=0,dir=-1,by,mood}={}){
@@ -3346,7 +3352,9 @@
       return {el,start:t,until};
     }
     // Each touch brings its own sound, so the sound sheet finds it whichever style made it.
-    const heard=(name,make)=>(el,o={})=>{const out=make(el,o);if(!("next" in out)&&!("lands" in out)){const free=()=>out.land??out.release??(out.at??o.t??0)+.16;Object.defineProperty(out,"next",{enumerable:true,get:()=>ready(free())})}const n=root.__oilTouches=(root.__oilTouches??0)+1,at=o.t??0;root.OilKit?.events?.register({id:`touch-${name}-${n}`,kind:"touch",subject:name,layer:"authored",tStart:Math.max(0,at),tEnd:Math.max(0,at),attributes:{sounds:out.sounds}});return out};
+    const heard=(name,make)=>(el,o={})=>{const out=make(el,o);if(!("next" in out)&&!("lands" in out)){const free=()=>out.land??out.release??(out.at??o.t??0)+.16;Object.defineProperty(out,"next",{enumerable:true,get:()=>ready(free())})}const n=root.__oilTouches=(root.__oilTouches??0)+1,at=o.t??0;
+      // The film may open halfway through: what sounded before its first frame is not heard.
+      out.sounds=out.sounds?.filter(s=>{const v=Object.getOwnPropertyDescriptor(s,"at").value;return v===undefined||v>=0});root.OilKit?.events?.register({id:`touch-${name}-${n}`,kind:"touch",subject:name,layer:"authored",tStart:Math.max(0,at),tEnd:Math.max(0,at),attributes:{sounds:out.sounds}});return out};
     const own=space.own?.({box,need,sheet,pin,crowd,push,shows,weigh,freeze,twin,measured,flow,bump,seg,say,each,hand,u})??{};
     return {tow:heard("tow",own.tow??tow),toss:heard("toss",own.toss??toss),poke:heard("poke",own.poke??poke),graze,focus,swallow:(list,into,o)=>heard("swallow",l=>swallow(l,into,o))(list,o)};
   }
@@ -5630,21 +5638,21 @@
       const cues = [];
       for (const tr of transitions) {
         if(tr.type==="tileSweep"){
-          const at=Number(Math.max(0,tr.at-.12).toFixed(3));
+          const at=Number(Math.max(0,tr.at).toFixed(3));
           if(tr.audio!==false&&nodeById.get(tr.from)?.node&&nodeById.get(tr.to)?.node&&
-             at+.24<=Math.max(...resolved.map(s=>s.end))+1e-9)
-            cues.push({id:tr.id??"tile-"+tr.from+"-"+tr.to+"-"+tr.at,type:"silk-shift",at,db:-12,dur:.24});
+             at+.12<=Math.max(...resolved.map(s=>s.end))+1e-9)
+            cues.push({id:tr.id??"tile-"+tr.from+"-"+tr.to+"-"+tr.at,sample:"silk-swipe",align:"attack",at,db:-12});
         } else if (tr.type === "whipPan") {
-          cues.push({ at: Number(Math.max(0, tr.at - (tr.dur ?? 0.32) * 0.42).toFixed(3)), type: "whip", db: -4 });
-          cues.push({ at: Number((tr.at + (tr.dur ?? 0.32) * 0.25).toFixed(3)), type: "lock", db: -6 });
+          cues.push({ at: Number(Math.max(0, tr.at).toFixed(3)), sample: "push-fast", align: "attack", db: -6 });
+          cues.push({ at: Number((tr.at + (tr.dur ?? 0.32) * 0.25).toFixed(3)), sample: "magnet-snap", align: "attack", db: -6 });
         } else if (tr.type === "portalPush" || tr.type === "matchMorph") {
           // Center one soft shift on the fastest frame, where the eye hears the move.
           const [from, to] = transitionWindow(tr), peak = from + (to - from) * contact.peakOf(tr.type === "portalPush" ? pushCurve : ease.openUp);
-          cues.push({ at: Number(Math.max(0, peak - 0.12).toFixed(3)), type: "silk-shift", db: -12, dur: 0.24 });
+          cues.push({ at: Number(Math.max(0, peak).toFixed(3)), sample: "silk-zoom", align: "attack", db: -12 });
         } else if (tr.type === "slidePush" || tr.type === "coupledPush" || tr.type === "irisReveal") {
-          cues.push({ at: Number(Math.max(0, tr.at - (tr.dur ?? ({slidePush:.36,coupledPush:.38,irisReveal:.44})[tr.type]) * 0.35).toFixed(3)), type: "glide", db: -6 });
+          cues.push({ at: Number(Math.max(0, tr.at).toFixed(3)), sample: "silk-pan", align: "attack", db: -9 });
         } else if (tr.type === "focalRelay") {
-          cues.push({ at: Number(tr.at.toFixed(3)), type: "lock", db: -6 });
+          cues.push({ at: Number(tr.at.toFixed(3)), sample: "magnet-snap", align: "attack", db: -6 });
         } else {
           cues.push({ at: Number(tr.at.toFixed(3)), type: "shutter", db: -4 });
         }
@@ -8247,3 +8255,627 @@ void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0,1);}`
   }
   (root.OilKit||={}).solid=solid;
 })(typeof window==="undefined"?globalThis:window);
+
+;
+// ---- things.js ----
+// 画好的日常东西。讲到钥匙就看见钥匙，不用拿写着“钥匙”的卡片代替。
+// OilKit.thing("key", {id:"key", x:300, y:200, w:260 或 "30%", color:"#f2b233", into:"#world"})  也认中文名字，返回一个 <svg>
+// 会动的零件带 class，F.pose("#box .lid-l", …) 就能单独动它：盒盖、信封口、门扇、表针、电量。
+(function (global) {
+  const OilKit = global.OilKit, INK = "#232833", STEEL = "#c3cad5", mix = (c, k, w) => `color-mix(in srgb,${c} ${k}%,${w})`;
+  // c 本色，d 暗面，l 亮面。光从左上来，没有描边
+  const R = (x, y, w, h, r, f, more = "") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" ${more}/>`, C = (x, y, r, f, more = "") => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${more}/>`, P = (d, f, more = "") => `<path d="${d}" fill="${f}" ${more}/>`, L = (d, s, w, more = "") => `<path d="${d}" fill="none" stroke="${s}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${more}/>`, G = (c, s) => `<g class="${c}">${s}</g>`;
+  const T = {
+    key: ["钥匙", "#f2b233", 200, 200, ({ c, d, l }) => `<g transform="rotate(-38 100 100)">` + P("M88 92H188V108H176V126H160V108H148V120H134V108H88Z", d) + R(88, 90, 100, 12, 3, c) + `<circle cx="56" cy="100" r="30" fill="none" stroke="${d}" stroke-width="29"/><circle cx="54" cy="97" r="29" fill="none" stroke="${c}" stroke-width="27"/>` + L("M20 88A36 36 0 0 1 46 63", l, 6) + "</g>"],
+    headphones: ["耳机 耳麦", "#2f9e78", 200, 200, ({ c, d, l }) => L("M36 122V100A64 64 0 0 1 164 100V122", d, 18) + L("M36 116V98A64 64 0 0 1 164 98V116", c, 14) + L("M52 74A58 58 0 0 1 92 46", l, 6) + R(18, 104, 40, 70, 18, d) + R(142, 104, 40, 70, 18, d) + R(46, 98, 24, 82, 12, INK) + R(130, 98, 24, 82, 12, INK) + R(20, 106, 24, 60, 12, c) + R(156, 106, 24, 60, 12, c)],
+    earbuds: ["耳塞 无线耳机", "#ffffff", 200, 200, ({ d }) => R(30, 72, 140, 104, 40, "#d4dae3") + R(30, 68, 140, 100, 40, "#f5f7fa") + L("M34 108H166", "#c3cad5", 4) + C(100, 132, 5, "#35c46b") + G("bud-l", C(66, 52, 21, "#e9edf2") + R(58, 54, 15, 44, 7, "#dfe4eb") + C(60, 50, 9, INK)) + G("bud-r", C(134, 52, 21, "#e9edf2") + R(127, 54, 15, 44, 7, "#dfe4eb") + C(140, 50, 9, INK))],
+    charger: ["充电器 充电头 插头", "#f4f6f9", 200, 200, ({ c, d }) => R(66, 14, 13, 40, 4, STEEL) + R(121, 14, 13, 40, 4, STEEL) + R(40, 44, 120, 96, 24, "#cbd2dc") + R(40, 42, 120, 90, 24, c) + P("M107 60L82 94H99L92 118L119 82H101Z", "#35c46b") + L("M100 140V158C100 182 60 172 60 190", "#aeb7c4", 11)],
+    phone: ["手机 电话", "#3a7bff", 130, 240, ({ c, l }) => R(6, 4, 118, 232, 25, "#10131a") + R(13, 11, 104, 218, 19, c) + G("screen", R(13, 11, 104, 90, 19, l, 'opacity=".55"') + R(27, 126, 76, 34, 12, "#fff", 'opacity=".92"') + R(27, 170, 50, 34, 12, "#fff", 'opacity=".6"')) + R(47, 18, 36, 11, 5.5, "#10131a")],
+    laptop: ["电脑 笔记本电脑", "#dfe5ee", 280, 190, ({ c }) => R(38, 10, 204, 138, 13, "#161a22") + G("screen", R(47, 19, 186, 118, 6, "#f7f9fc") + R(62, 36, 80, 12, 6, "#3a7bff") + R(62, 60, 152, 9, 4.5, "#d3dae4") + R(62, 78, 134, 9, 4.5, "#d3dae4") + R(62, 96, 146, 9, 4.5, "#d3dae4")) + P("M12 148H268L258 172Q256 176 250 176H30Q24 176 22 172Z", "#aab4c2") + R(8, 146, 264, 14, 6, c) + R(112, 146, 56, 7, 3.5, "#b9c2cf")],
+    bag: ["包 书包 布包 袋子 背包", "#2f5fd0", 200, 220, ({ c, d, l }) => L("M66 78V54A34 34 0 0 1 134 54V78", d, 13, 'class="strap"') + P("M24 72H176L190 196Q191 212 175 212H25Q9 212 10 196Z", d) + P("M24 70H176L186 188Q187 202 172 202H28Q13 202 14 188Z", c) + P("M24 70H176L178 92H22Z", l) + R(54, 120, 92, 62, 12, d) + R(54, 116, 92, 60, 12, mix(c, 88, "#fff")) + L("M66 132H134", d, 5)],
+    tray: ["托盘 盘子 收纳盘", "#c98a52", 280, 110, ({ c, d, l }) => `<ellipse cx="140" cy="64" rx="134" ry="42" fill="${d}"/><ellipse cx="140" cy="54" rx="134" ry="42" fill="${c}"/><ellipse cx="140" cy="54" rx="114" ry="32" fill="${d}"/><ellipse cx="140" cy="58" rx="112" ry="29" fill="${l}"/>`],
+    door: ["门 大门 门口 出门", "#c8452f", 180, 300, ({ c, d, l }) => R(0, 0, 180, 300, 6, "#e9dcc9") + R(14, 14, 152, 286, 2, "#8fd0ee") + P("M14 220Q60 190 100 214T166 204V300H14Z", "#7cc576") + G("leaf", R(14, 14, 152, 286, 2, c) + R(34, 36, 112, 96, 6, d) + R(38, 42, 108, 90, 5, mix(c, 90, "#fff")) + R(34, 160, 112, 112, 6, d) + R(38, 166, 108, 106, 5, mix(c, 90, "#fff")) + C(146, 150, 10, "#f2c14e") + C(143, 147, 4, "#fff3cf"))],
+    cup: ["杯子 咖啡 茶 水杯", "#f4efe6", 200, 190, ({ c, d }) => L("M146 74H164A24 24 0 0 1 164 124H142", d, 14) + P("M34 54H152L142 154Q140 170 124 170H62Q46 170 44 154Z", d) + P("M34 54H138L128 152Q126 168 112 168H62Q46 168 44 154Z", c) + `<ellipse cx="93" cy="54" rx="59" ry="17" fill="${d}"/><ellipse cx="93" cy="55" rx="51" ry="12" fill="#5b3420"/>` + G("steam", L("M74 30Q64 20 74 8M106 30Q96 20 106 8", "#b8c0cc", 6))],
+    book: ["书 书本 笔记本 本子", "#e0573e", 190, 220, ({ c, d, l }) => R(18, 14, 154, 196, 12, d) + R(28, 20, 146, 182, 6, "#f7f2e7") + L("M170 34V196M164 34V200", "#ddd4c1", 2) + G("cover", R(16, 10, 146, 194, 10, c) + R(16, 10, 22, 194, 8, d) + R(60, 46, 80, 13, 6.5, "#fff", 'opacity=".9"') + R(60, 70, 54, 9, 4.5, "#fff", 'opacity=".55"'))],
+    doc: ["文档 文件 纸 合同 稿子 表格", "#ffffff", 170, 220, ({ c }) => P("M16 8H118L160 50V204Q160 212 152 212H16Q8 212 8 204V16Q8 8 16 8Z", "#c9d1dc") + P("M14 4H116L156 44V200Q156 208 148 208H14Q6 208 6 200V12Q6 4 14 4Z", c, `stroke="#d3dae4" stroke-width="2"`) + P("M116 4L156 44H124Q116 44 116 36Z", "#dbe1ea") + G("lines", R(28, 66, 74, 13, 6.5, "#3a7bff") + [96, 118, 140, 162].map((y, i) => R(28, y, [106, 92, 106, 62][i], 9, 4.5, "#ccd4df")).join(""))],
+    folder: ["文件夹 目录", "#f5b83d", 230, 180, ({ c, d, l }) => P("M10 24Q10 12 22 12H84L104 34H208Q220 34 220 46V160Q220 170 210 170H20Q10 170 10 160Z", d) + R(28, 30, 172, 100, 6, "#fff") + G("flap", P("M10 62Q10 54 18 54H212Q220 54 220 62V160Q220 170 210 170H20Q10 170 10 160Z", c) + L("M20 62H208", l, 5))],
+    envelope: ["信封 信 邮件 消息", "#f7e3c0", 230, 165, ({ c, d, l }) => R(6, 8, 218, 152, 13, d) + G("letter", R(34, 34, 162, 100, 6, "#fff") + R(52, 50, 80, 10, 5, "#3a7bff") + R(52, 68, 124, 8, 4, "#d3dae4")) + P("M6 26L115 104L224 26V148Q224 160 212 160H18Q6 160 6 148Z", c) + P("M10 156L96 90M220 156L134 90", "none", `stroke="${d}" stroke-width="4"`) + G("flap", P("M12 8H218Q224 12 220 20L126 102Q115 111 104 102L10 20Q6 12 12 8Z", l) + C(115, 92, 15, "#dc4a3d"))],
+    box: ["箱子 盒子 快递 纸箱 包裹", "#cf9a5f", 220, 200, ({ c, d, l }) => P("M110 74L206 50V150L110 188Z", d) + P("M110 74L14 50V150L110 188Z", c) + P("M14 50L110 28L206 50L110 74Z", mix(d, 70, "#000")) + G("lid-l", P("M14 50L110 28V52L110 74Z", l)) + G("lid-r", P("M206 50L110 28V74Z", mix(c, 86, "#fff"))) + P("M52 60L68 64V104L60 98L52 100Z", "#f3e2c6", 'opacity=".85"')],
+    clock: ["钟 闹钟 时间 时钟 手表", "#e8503a", 200, 210, ({ c, d }) => L("M58 176L42 198M142 176L158 198", d, 13) + C(48, 36, 23, d) + C(152, 36, 23, d) + C(100, 110, 84, d) + C(100, 107, 82, c) + C(100, 107, 66, "#fff") + [0, 90, 180, 270].map(a => `<rect x="97" y="48" width="6" height="13" rx="3" fill="#b5bfcc" transform="rotate(${a} 100 107)"/>`).join("") + G("hour", L("M100 107L74 90", INK, 9)) + G("minute", L("M100 107V60", INK, 7)) + C(100, 107, 7, c)],
+    coin: ["硬币 钱 金币 费用 价格", "#f4b92e", 200, 200, ({ c, d, l }) => C(104, 104, 86, d) + C(98, 98, 86, c) + C(98, 98, 68, d) + C(100, 101, 66, mix(c, 90, "#fff")) + L("M74 62L99 96L124 62M99 96V142M77 104H121M77 122H121", d, 11) + L("M30 74A74 74 0 0 1 70 30", l, 8)],
+    wallet: ["钱包 工资", "#7a4a34", 220, 170, ({ c, d, l }) => G("cash", R(34, 10, 140, 80, 8, "#5fb67c") + C(104, 48, 20, "#8fd3a6")) + R(8, 36, 204, 126, 20, d) + R(8, 34, 204, 118, 20, c) + L("M24 50H196", l, 4, 'stroke-dasharray="10 9"') + R(142, 76, 76, 44, 16, d) + R(142, 73, 74, 42, 16, l) + C(166, 94, 9, "#f2c14e")],
+    calendar: ["日历 日期 日程 计划", "#e5493c", 200, 210, ({ c, d }) => R(10, 26, 180, 178, 20, "#c9d1dc") + R(10, 22, 180, 174, 20, "#fff") + P("M10 72V42Q10 22 30 22H170Q190 22 190 42V72Z", c) + R(50, 8, 14, 34, 7, INK) + R(136, 8, 14, 34, 7, INK) + G("days", [0, 1, 2].flatMap(j => [0, 1, 2, 3].map(i => R(30 + i * 38, 90 + j * 34, 26, 22, 6, i === 2 && j === 1 ? c : "#e1e6ed"))).join(""))],
+    lock: ["锁 密码 安全", "#f0b02e", 170, 210, ({ c, d, l }) => G("shackle", L("M46 98V64A39 39 0 0 1 124 64V98", "#8d98a8", 18) + L("M46 96V64A39 39 0 0 1 84 26", "#c3cad5", 9)) + R(12, 90, 146, 114, 23, d) + R(12, 88, 146, 106, 23, c) + C(85, 132, 14, INK) + R(79, 136, 12, 34, 6, INK) + L("M30 106H92", l, 7)],
+    battery: ["电池 电量 充电", "#35c46b", 230, 120, ({ c, l }) => R(212, 40, 14, 40, 6, INK) + R(4, 10, 206, 100, 24, INK) + R(14, 20, 186, 80, 16, "#eef1f5") + G("level", R(20, 26, 174, 68, 11, c) + R(28, 33, 156, 13, 6.5, l))],
+    umbrella: ["雨伞 伞 下雨", "#3a7bff", 220, 220, ({ c, d, l }) => L("M110 96V182A19 19 0 0 0 148 182", "#7a4a34", 11) + P("M10 112A100 94 0 0 1 210 112Q194 94 176 112Q143 90 110 112Q77 90 44 112Q26 94 10 112Z", d) + P("M10 112A100 94 0 0 1 110 18Q58 58 44 112Q26 94 10 112Z", l) + P("M44 112Q58 58 110 18Q162 58 176 112Q143 90 110 112Q77 90 44 112Z", c) + R(106, 6, 8, 16, 4, "#7a4a34")],
+    camera: ["相机 拍照 摄影", "#2b303b", 230, 180, ({ c, l }) => P("M76 36L88 14H142L154 36Z", c) + R(8, 32, 214, 138, 21, mix(c, 80, "#000")) + R(8, 32, 214, 128, 21, c) + R(8, 62, 214, 58, 0, mix(c, 82, "#fff")) + C(115, 98, 52, "#d5dbe4") + C(115, 98, 43, "#0f1218") + C(115, 98, 28, "#2d4f8f") + C(103, 86, 10, "#a9c6ff") + R(178, 44, 26, 13, 5, "#ffd25e") + R(28, 20, 34, 14, 6, "#e5493c", 'class="button"')],
+    bin: ["垃圾桶 回收站 删除", "#8c99ab", 180, 220, ({ c, d, l }) => P("M28 62H152L142 200Q141 212 129 212H51Q39 212 38 200Z", d) + P("M28 62H140L131 198Q130 210 118 210H51Q39 210 38 198Z", c) + L("M66 88L70 184M92 88V184M118 88L114 184", d, 8) + G("lid", R(14, 38, 152, 24, 11, d) + R(14, 34, 152, 22, 11, l) + L("M70 34V24Q70 16 78 16H102Q110 16 110 24V34", d, 9))],
+    chat: ["对话 聊天 气泡 说话", "#3a7bff", 220, 180, ({ c, l }) => P("M34 10H186Q212 10 212 36V106Q212 132 186 132H92L50 170V132H34Q8 132 8 106V36Q8 10 34 10Z", c) + G("lines", R(38, 44, 144, 15, 7.5, "#fff") + R(38, 78, 92, 15, 7.5, "#fff", 'opacity=".6"'))],
+    photo: ["照片 图片 相片 壁纸", "#8fd0ee", 230, 190, ({ c }) => R(6, 8, 218, 178, 9, "#c9d1dc") + R(6, 4, 218, 174, 9, "#fff", `stroke="#d3dae4" stroke-width="2"`) + R(20, 18, 190, 134, 3, c) + C(162, 52, 18, "#ffd25e") + P("M20 152V122L76 70L128 122L154 98L210 142V152Z", "#4f9d69") + P("M20 152V136L76 84L142 152Z", "#3c8457")],
+    house: ["房子 家 房间 屋子", "#f3e3c8", 220, 210, ({ c, d }) => R(150, 24, 24, 50, 3, "#9a4b3a") + P("M30 96H190V200H30Z", c) + P("M150 96H190V200H150Z", d) + P("M110 10L212 104H8Z", "#d0573f") + P("M110 10L212 104H182L110 40Z", "#a8412e") + R(88, 132, 44, 68, 4, "#7a4a34") + C(122, 168, 4, "#f2c14e") + R(46, 122, 30, 30, 4, "#8fd0ee") + R(146, 122, 30, 30, 4, "#6fb4d6")],
+    car: ["车 汽车 开车", "#e5493c", 270, 140, ({ c, d, l }) => P("M66 62L92 20Q96 12 106 12H168Q176 12 182 18L216 62Z", d) + P("M84 60L104 26H132V60ZM142 60V26H166L194 60Z", "#bfe3f5") + P("M10 78Q10 60 28 60H222Q260 62 262 88V108H10Z", c) + L("M24 72H180", l, 6) + R(8, 98, 256, 14, 7, d) + [68, 206].map(x => C(x, 108, 26, INK) + C(x, 108, 12, STEEL)).join("") + R(246, 78, 16, 12, 5, "#ffe39a")],
+  };
+  const find = name => { const q = String(name).trim(); return T[q] ? q : Object.keys(T).find(k => T[k][0].split(" ").includes(q)) };
+  let count = 0;
+  function thing(name, { id, x, y, w, color, into, className } = {}) {
+    const key = find(name); if (!key) throw new Error(`没有画好的「${name}」。有 ${Object.values(T).map(v => v[0].split(" ")[0]).join("、")}。别的自己用 SVG 画，或者用照片抠图`);
+    const [, base, W, H, draw] = T[key], c = color ?? base, e = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    e.setAttribute("viewBox", `0 0 ${W} ${H}`); e.dataset.thing = key; e.setAttribute("aria-label", key); if (id) e.id = id; if (className) e.setAttribute("class", className);
+    const u = v => typeof v === "number" ? v + "px" : v; Object.assign(e.style, { overflow: "visible", display: "block", width: u(w ?? 300), height: "auto", aspectRatio: `${W}/${H}`, ...(x !== undefined || y !== undefined ? { position: "absolute", left: u(x ?? 0), top: u(y ?? 0) } : {}) });
+    e.innerHTML = draw({ c, d: mix(c, 78, "#1b1430"), l: mix(c, 66, "#fff") }); count++;
+    if (into) { const p = into.nodeType ? into : into.el ?? document.querySelector(into); if (!p) throw new Error("找不到要放进去的地方 " + into); p.append(e) }
+    return e;
+  }
+  thing.names = Object.fromEntries(Object.entries(T).map(([k, v]) => [k, v[0].split(" ")])); thing.find = find;
+  if (OilKit) OilKit.thing = thing;
+  if (typeof module !== "undefined" && module.exports) module.exports = { names: thing.names, size: k => T[k].slice(2, 4) };
+})(typeof window === "undefined" ? globalThis : window);
+
+;
+// ---- actors.js ----
+// 会演的角色。身体、头顶、眼睛、颜色自己组合，画好的物件也能长出脸和手脚，自己画的 SVG 标上几个 class 一样能演。
+//   OilKit.actor({id:"kid", body:"人", hair:"丸子头", color:"#e2574c", x, y, w, into:"#world"})   返回一个 <svg>
+//   F.look F.blink F.surprise F.feel F.sleepy F.sleep F.reach F.walk 写法和别的动作一样，at 是到位的那一秒
+// 自己画的：眼睛 class="eye"，里面的眼珠 "pupil"，嘴 "mouth"，手臂 "arm-l" "arm-r"（一根线，从肩到手），手 "hand-l" "hand-r"，腿 "leg-l" "leg-r"
+(function (global) {
+  const OilKit = global.OilKit, NS = "http://www.w3.org/2000/svg", INK = "#232833", TAU = Math.PI * 2;
+  const mix = (c, k, w) => `color-mix(in srgb,${c} ${k}%,${w})`, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k, soft = k => k * k * (3 - 2 * k), seg = (t, a, d) => clamp((t - a) / d);
+  const noise = s => { const v = Math.sin(s * 91.7 + 4.1) * 43758.5453; return v - Math.floor(v) }, n2 = v => +v.toFixed(2);
+  const pick = (table, name, what) => { const k = Object.keys(table).find(k => k.split(" ").includes(String(name))); if (!k) throw new Error(`没有「${name}」这种${what}。有 ${Object.keys(table).map(k => k.split(" ")[0]).join("、")}`); return table[k] };
+  const P = (d, f, m = "") => `<path d="${d}" fill="${f}" ${m}/>`, L = (d, s, w, m = "") => `<path d="${d}" fill="none" stroke="${s}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${m}/>`, C = (x, y, r, f, m = "") => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${m}/>`, O = (x, y, a, b, f, m = "") => `<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="${f}" ${m}/>`;
+
+  // 一整块的身体：[高, 轮廓, 脸在哪 [x, y, 宽], 肩膀高度, 肩膀离中线, 头顶 [y, 宽]]，宽都是 200
+  const BODY = {
+    "圆 round": [190, "M100 8C160 8 188 52 188 104S156 190 100 190S12 156 12 104S40 8 100 8Z", [100, 86, 92], 112, 84, [10, 104]],
+    "高 tall": [260, "M100 6C146 6 170 40 170 88V200C170 240 146 260 100 260S30 240 30 200V88C30 40 54 6 100 6Z", [100, 84, 84], 142, 68, [8, 90]],
+    "方 square": [184, "M44 8H156Q190 8 190 42V148Q190 184 154 184H46Q10 184 10 148V42Q10 8 44 8Z", [100, 80, 92], 108, 88, [8, 116]],
+    "水滴 drop": [220, "M100 4C116 44 180 84 180 146C180 192 146 220 100 220S20 192 20 146C20 84 84 44 100 4Z", [100, 128, 84], 150, 78, [18, 34]],
+    "钟 bell": [214, "M100 6C150 6 164 50 168 96C172 142 194 176 188 200Q184 214 166 212Q100 204 34 212Q16 214 12 200C6 176 28 142 32 96C36 50 50 6 100 6Z", [100, 82, 82], 128, 70, [8, 86]],
+    "豆 bean": [236, "M88 8C146 0 176 44 166 98C160 130 184 150 180 190C176 226 142 236 102 236C48 236 18 210 22 160C26 118 34 114 32 82C28 42 50 12 88 8Z", [98, 84, 82], 140, 70, [12, 84]],
+  };
+  // 头顶长什么。a 是头顶中点的高度，w 是头宽
+  const TOP = {
+    "无 none": () => "",
+    "猫耳 cat": ({ a, w, c, d }) => [-1, 1].map(s => { const x = 100 + s * w * .4; return P(`M${x - s * w * .24} ${a + 12}L${x + s * w * .16} ${a - w * .3}Q${x + s * w * .24} ${a - w * .3} ${x + s * w * .25} ${a - w * .2}L${x + s * w * .27} ${a + w * .4}Z`, c) + P(`M${x - s * w * .06} ${a + 10}L${x + s * w * .15} ${a - w * .17}L${x + s * w * .18} ${a + w * .18}Z`, d) }).join(""),
+    "兔耳 rabbit": ({ a, w, c, d }) => [-1, 1].map(s => `<g transform="rotate(${s * 9} ${100 + s * w * .24} ${a + 14})">${O(100 + s * w * .24, a - w * .3, w * .14, w * .48, c)}${O(100 + s * w * .24, a - w * .26, w * .07, w * .34, d)}</g>`).join(""),
+    "圆耳 bear": ({ a, w, c, d }) => [-1, 1].map(s => C(100 + s * w * .46, a + w * .12, w * .19, c) + C(100 + s * w * .46, a + w * .12, w * .1, d)).join(""),
+    "呆毛 tuft": ({ a, w, c }) => L(`M100 ${a + 8}Q96 ${a - w * .2} ${100 + w * .16} ${a - w * .24}M100 ${a + 8}Q100 ${a - w * .1} ${100 - w * .13} ${a - w * .15}`, c, 9),
+    "叶子 leaf": ({ a, w }) => L(`M100 ${a + 8}V${a - w * .14}`, "#4f8a4c", 7) + P(`M100 ${a - w * .12}Q${100 - w * .32} ${a - w * .1} ${100 - w * .34} ${a - w * .36}Q${100 - w * .06} ${a - w * .36} 100 ${a - w * .12}Z`, "#6bb35f") + P(`M100 ${a - w * .12}Q${100 + w * .26} ${a - w * .14} ${100 + w * .3} ${a - w * .44}Q${100 + w * .04} ${a - w * .4} 100 ${a - w * .12}Z`, "#85c975"),
+    "天线 antenna": ({ a, w, d }) => L(`M100 ${a + 6}V${a - w * .24}`, d, 7) + C(100, a - w * .32, w * .1, "#ff6b57"),
+    "角 horn": ({ a, w }) => [-1, 1].map(s => P(`M${100 + s * w * .22} ${a + 10}Q${100 + s * w * .3} ${a - w * .1} ${100 + s * w * .5} ${a - w * .22}Q${100 + s * w * .54} ${a + w * .02} ${100 + s * w * .42} ${a + w * .2}Z`, "#f3e3c8")).join(""),
+  };
+  // 人的头发：[后面一层, 前面一层]
+  const HAIR = {
+    "短发 short": h => ["", P("M48 76C40 22 74 8 104 10C142 10 160 38 152 76C146 62 142 54 132 48C108 58 78 56 62 50C54 58 50 66 48 76Z", h)],
+    "齐肩 bob": h => [P("M44 70C40 20 72 8 100 8S160 20 156 70L160 116Q148 126 134 120H66Q52 126 40 116Z", h), P("M50 72C46 26 74 12 100 12S154 26 150 72C146 58 140 50 128 46C104 60 74 60 60 54C54 60 52 66 50 72Z", h)],
+    "长发 long": h => [P("M44 70C40 20 72 8 100 8S160 20 156 70L166 168Q150 182 132 172H68Q50 182 34 168Z", h), P("M50 74C46 28 72 12 96 12C98 36 74 54 50 74ZM96 12C130 10 154 30 150 74C130 60 104 42 96 12Z", h)],
+    "卷发 curly": h => ["", [[56, 52, 20], [66, 32, 21], [88, 20, 22], [112, 19, 22], [134, 31, 21], [145, 52, 20], [100, 34, 22]].map(a => C(...a, h)).join("")],
+    "丸子头 bun": h => [C(100, 2, 21, h), P("M49 72C44 26 72 10 100 10S156 26 151 72C146 52 126 42 100 42S54 52 49 72Z", h)],
+    "帽子 cap": (h, c, d) => [P("M50 64H150V84Q146 74 140 70H60Q54 74 50 84Z", h), P("M48 58C48 24 72 10 100 10S152 24 152 58Z", c) + P("M46 54H170Q178 64 164 66H50Q44 62 46 54Z", d)],
+    "光头 bald": () => ["", ""],
+  };
+  const EYES = { "点 dot": 0, "圆 round": 1, "大 big": 2 };
+
+  function faceArt([cx, cy, w], kind, cheek, brow) {
+    const eye = s => { const x = cx + s * w * .29;
+      if (!kind) return `<g class="eye">${O(x, cy, w * .075, w * .1, INK)}${C(x - w * .022, cy - w * .038, w * .024, "#fff")}</g>`;
+      const a = kind === 2 ? w * .2 : w * .165, b = kind === 2 ? w * .24 : w * .175; return `<g class="eye">${O(x, cy, a, b, "#fff")}<g class="pupil">${C(x, cy, a * .58, INK)}${C(x - a * .2, cy - a * .22, a * .2, "#fff")}</g></g>` };
+    const lift = [.2, .3, .37][kind];
+    return `<g class="face">${[-1, 1].map(s => O(cx + s * w * .5, cy + w * .23, w * .1, w * .065, cheek, 'class="cheek"')).join("")}${eye(-1)}${eye(1)}${[-1, 1].map(s => L(`M${cx + s * w * .18} ${cy - w * lift}Q${cx + s * w * .29} ${cy - w * (lift + .06)} ${cx + s * w * .4} ${cy - w * lift}`, brow, w * .055, `class="brow-${s < 0 ? "l" : "r"}"`)).join("")}${L(`M${cx - w * .13} ${cy + w * .27}H${cx + w * .13}`, INK, w * .045, 'class="mouth"')}</g>`;
+  }
+  // 手臂从肩到手一根线，腿从胯到脚一根线，动的时候重新画
+  const limbs = ({ x, y, out, len, w, c, hand }) => ["l", "r"].map(s => { const k = s === "l" ? -1 : 1, X = 100 + k * x; return L(`M${X} ${y}L${X + k * out} ${y + len}`, c, w, `class="arm-${s}"`) + `<g class="hand-${s}">${C(X + k * out, y + len, w * .62, hand)}</g>` }).join("");
+  const legs = ({ x, y, len, w, c, shoe }) => ["l", "r"].map(s => { const X = 100 + (s === "l" ? -x : x); return `<g class="leg-${s}"${s === "l" ? ` transform="matrix(-1 0 0 1 ${2 * X} 0)"` : ""}>${L(`M${X} ${y}V${y + len}`, c, w)}${P(`M${X - w * .62} ${y + len + w * .5}Q${X - w * .62} ${y + len - w * .35} ${X} ${y + len - w * .3}Q${X + w * .9} ${y + len - w * .3} ${X + w * .95} ${y + len + w * .5}Z`, shoe)}</g>` }).join("");
+
+  let count = 0;
+  function actor(o = {}) {
+    if (!o.body) throw new Error(`角色要写 body。一整块的有 ${Object.keys(BODY).map(k => k.split(" ")[0]).join("、")}，也可以写 "人"、一件画好的东西（"手机"、"杯子"），或者 {path, size:[宽,高], face:[x,y,宽]}。每条片子按题目重新配`);
+    const c = o.color ?? (typeof o.body === "string" && OilKit.thing?.find(o.body) ? "#5b6172" : "#e8a33d"), d = mix(c, 78, "#1b1430"), l = mix(c, 55, "#fff"), eyes = pick(EYES, o.eyes ?? "圆", "眼睛"), cheek = o.cheek ?? "#ff7d6b", limb = o.limbs !== false;
+    let W = 200, H, art;
+    if (o.body === "人" || o.body === "person") {
+      const skin = o.skin ?? "#f3c6a0", shade = mix(skin, 86, "#8a3b1c"), hair = o.hairColor ?? "#33272a", [back, front] = pick(HAIR, o.hair ?? "短发", "头发")(hair, o.capColor ?? d, mix(o.capColor ?? d, 76, "#1b1430")), pants = o.pants ?? "#39445c"; H = 284;
+      art = back + legs({ x: 20, y: 212, len: 58, w: 21, c: pants, shoe: o.shoes ?? INK }) + P("M88 104H112V134H88Z", shade) + P("M72 124Q100 134 128 124Q146 128 148 150L152 216Q100 230 48 216L52 150Q54 128 72 124Z", c) + P("M128 124Q146 128 148 150L152 216Q138 221 124 222Q134 170 128 124Z", d) + P("M82 122Q100 142 118 122L112 118H88Z", shade)
+        + C(51, 80, 10, shade) + C(149, 80, 10, skin) + O(100, 72, 50, 54, skin) + front + faceArt([100, 80, 84], eyes, cheek, hair) + limbs({ x: 44, y: 146, out: 12, len: 60, w: 19, c: mix(c, 88, "#1b1430"), hand: skin });
+    } else {
+      let bodyArt, face, sy, sx, top, own = typeof o.body === "object" ? o.body : null, thing = !own && !Object.keys(BODY).some(k => k.split(" ").includes(o.body)) && OilKit.thing?.find(o.body);
+      if (own) { [W, H] = own.size ?? [200, 200]; bodyArt = P(own.path, c); face = own.face ?? [W / 2, H * .42, W * .46]; sy = own.shoulder ?? H * .58; sx = W * .42; top = [H * .04, W * .5] }
+      else if (thing) { const e = OilKit.thing(thing, { color: o.color }), [, , tw, th] = e.getAttribute("viewBox").split(" ").map(Number), k = 200 / tw; W = 200; H = th * k; bodyArt = `<g transform="scale(${k})">${e.innerHTML}</g>`; const f = o.face ?? (th > tw * 1.5 ? [.5, .28, .66] : [.5, .5, .5]); face = [f[0] * W, f[1] * H, f[2] * W]; sy = clamp(face[1] + face[2] * .5, 0, H * .85); sx = 88; top = [2, 90] }
+      else [H, bodyArt, face, sy, sx, top] = pick(BODY, o.body, "身体").map((v, i) => i === 1 ? P(v, c) : v);
+      if (o.belly && !thing) bodyArt += O(W / 2, H - 38, W * .26, 30, o.belly);
+      const mid = W / 2 - 100, base = H, ll = limb ? o.legs ?? 34 : 0; H += limb ? ll + 9 : 0;
+      art = `<g transform="translate(${mid} 0)">${limb ? legs({ x: Math.min(sx * .46, 40), y: base - 14, len: ll + 6, w: 17, c: d, shoe: mix(c, 50, "#1b1430") }) : ""}${pick(TOP, o.top ?? "无", "头顶")({ a: top[0], w: top[1], c, d: mix(c, 70, "#ff8f86") })}</g>${bodyArt}${faceArt(face, eyes, cheek, d)}${limb ? `<g transform="translate(${mid} 0)">${limbs({ x: sx * .94, y: sy, out: 20, len: 44, w: 15, c: d, hand: mix(c, 88, "#1b1430") })}</g>` : ""}`;
+    }
+    const e = document.createElementNS(NS, "svg"); e.setAttribute("viewBox", `0 0 ${W} ${n2(H)}`); e.setAttribute("aria-label", "角色"); e.dataset.actor = ""; if (o.id) e.id = o.id; if (o.className) e.setAttribute("class", o.className);
+    const u = v => typeof v === "number" ? v + "px" : v; Object.assign(e.style, { overflow: "visible", display: "block", width: u(o.w ?? 300), height: "auto", aspectRatio: `${W}/${n2(H)}`, ...(o.x !== undefined || o.y !== undefined ? { position: "absolute", left: u(o.x ?? 0), top: u(o.y ?? 0) } : {}) });
+    e.innerHTML = art + (o.wear ?? ""); e.dataset.seed = o.seed ?? ++count;
+    if (o.into) { const p = o.into.nodeType ? o.into : o.into.el ?? document.querySelector(o.into); if (!p) throw new Error("找不到要放进去的地方 " + o.into); p.append(e) }
+    return e;
+  }
+
+  // ── 骨架：量一次各部分在哪，以后每一帧按状态重画。没有的部分就跳过
+  const rigs = new WeakMap(), el = (n, a = {}) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e };
+  let uid = 0;
+  function rig(root) {
+    if (rigs.has(root)) return rigs.get(root);
+    // 还没放进页面的先挂一下，不然量不到
+    let shelf = null; if (!root.isConnected) { shelf = document.createElement("div"); shelf.style.cssText = "position:absolute;left:0;top:0;width:400px;visibility:hidden"; document.body.append(shelf); shelf.append(root) }
+    const q = s => root.querySelector(s), box = e => { const b = e.getBBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width, h: b.height, top: b.y } };
+    // 各部分量的是自己那一层的坐标，换成整个角色的坐标要加上外面几层的 transform
+    const lift = e => { let m = new DOMMatrix(); for (let p = e; p && p !== root; p = p.parentNode) { const v = p.transform?.baseVal.consolidate(); if (v) m = DOMMatrix.fromMatrix(v.matrix).multiply(m) } return m };
+    const view = root.localName === "svg" && root.viewBox?.baseVal?.width ? root.viewBox.baseVal : root.getBBox(), space = { x: view.x, y: view.y, w: view.width, h: view.height }, R = { root, space, eyes: [], arms: {}, legs: [] };
+    for (const e of [...root.querySelectorAll(".eye")]) { const g = el("g"); e.replaceWith(g); g.append(e); const b = box(g), id = "oil-lid-" + ++uid, cp = el("clipPath", { id }), cut = el("path"), line = el("path", { fill: "none", stroke: INK, "stroke-width": n2(Math.max(b.w * .16, b.h * .13)), "stroke-linecap": "round" }); cp.append(cut); g.before(cp); g.after(line); const pu = g.querySelector(".pupil"); R.eyes.push({ g, b, id, cut, line, pu, pb: pu && box(pu) }) }
+    if (R.eyes.length) { const c = R.eyes.map(e => new DOMPoint(e.b.x, e.b.y).matrixTransform(lift(e.g))); R.gazeAt = [c.reduce((a, p) => a + p.x, 0) / c.length, c.reduce((a, p) => a + p.y, 0) / c.length] }
+    const m = q(".mouth"); if (m) { const b = box(m), ink = m.getAttribute("stroke"), color = ink && ink !== "none" ? ink : m.getAttribute("fill") && m.getAttribute("fill") !== "none" ? m.getAttribute("fill") : INK, p = el("path", { stroke: color, "stroke-width": m.getAttribute("stroke-width") ?? n2(b.w * .16), "stroke-linecap": "round", "stroke-linejoin": "round", fill: "#8c2f3a" }); m.replaceWith(p); R.mouth = { p, b } }
+    R.face = q(".face"); R.cheeks = [...root.querySelectorAll(".cheek")];
+    for (const s of ["l", "r"]) {
+      const a = q(".arm-" + s), h = q(".hand-" + s), g = q(".leg-" + s), w = q(".brow-" + s);
+      if (a?.getPointAtLength) { const M = lift(a), len = a.getTotalLength(), p0 = a.getPointAtLength(0), p1 = a.getPointAtLength(len), on = p => { const v = new DOMPoint(p.x, p.y).matrixTransform(M); return [v.x, v.y] }; R.arms[s] = { a, h, len: len * M.a, from: on(p0), rest: on(p1), back: M.inverse(), hand: h && [p1.x, p1.y] } }
+      if (g) { const own = g, wrap = el("g"); own.replaceWith(wrap); wrap.append(own); const b = box(wrap); R.legs.push({ g: wrap, x: b.x, y: b.top, side: s === "l" ? -1 : 1 }) }
+      if (w) (R.brows ??= []).push({ w, b: box(w), side: s === "l" ? -1 : 1 });
+    }
+    // 睡着时飘的那几个字母画成线，不算屏上的字
+    R.zz = [0, 1, 2].map(() => { const z = el("path", { d: "M-7 -8H7L-7 8H7", fill: "none", stroke: "#8fa6d8", "stroke-width": 4.4, "stroke-linecap": "round", "stroke-linejoin": "round", opacity: 0 }); root.append(z); return z });
+    if (shelf) { root.remove(); shelf.remove() }
+    rigs.set(root, R); return R;
+  }
+  // s 是这一刻的样子，gaze 是往哪看，arms 是手在哪（角色自己的坐标）
+  function draw(R, s, gaze, hands, t) {
+    const set = (e, k, v) => { if (e.getAttribute(k) !== v) e.setAttribute(k, v) }, [gx, gy] = gaze, turn = s.turn;
+    if (R.face) set(R.face, "transform", `translate(${n2((gx * .022 + turn * .03) * R.space.w)} ${n2(gy * .02 * R.space.w)})`);
+    for (const e of R.eyes) {
+      const { b } = e, open = clamp(s.open), y = lerp(b.y + b.h * .14, b.y - b.h * .5, open), low = lerp(y, b.y + b.h * .52, clamp(open / .3)), bow = b.h * .16 * (1 - open), x0 = b.x - b.w * .7, x1 = b.x + b.w * .7;
+      set(e.g, "transform", `translate(${n2(b.x)} ${n2(b.y)}) scale(${n2(s.wide)}) translate(${n2(-b.x)} ${n2(-b.y)})`);
+      if (open > .97) e.g.removeAttribute("clip-path"); else { set(e.cut, "d", `M${n2(x0)} ${n2(y)}Q${n2(b.x)} ${n2(y + bow * 2)} ${n2(x1)} ${n2(y)}V${n2(low)}Q${n2(b.x)} ${n2(low + bow * 2)} ${n2(x0)} ${n2(low)}Z`); set(e.g, "clip-path", `url(#${e.id})`) }
+      const shut = clamp((.3 - open) / .3), w = b.w * lerp(.5, .56, shut), c = lerp(bow * 2, b.h * .5 * s.bend, shut), ly = y - c * .25 * shut; set(e.line, "d", `M${n2(b.x - w)} ${n2(ly)}Q${n2(b.x)} ${n2(ly + c)} ${n2(b.x + w)} ${n2(ly)}`); set(e.line, "opacity", open > .9 ? "0" : "1");
+      if (e.pu) set(e.pu, "transform", `translate(${n2(e.pb.x + gx * (b.w - e.pb.w) * .46)} ${n2(e.pb.y + gy * (b.h - e.pb.h) * .4)}) scale(${n2(s.pupil)}) translate(${n2(-e.pb.x)} ${n2(-e.pb.y)})`);
+    }
+    if (R.mouth) { const { p, b } = R.mouth, o = clamp(s.mouth), k = b.w * lerp(1, s.smile > .6 ? 1.15 : .62, o) / 2, up = s.smile * b.w * .42, y = b.y - up * .4; set(p, "d", `M${n2(b.x - k)} ${n2(y)}Q${n2(b.x)} ${n2(y + up * (s.smile > .6 ? 1 - o * .9 : 1) - o * b.w * (s.smile > .6 ? 0 : .75))} ${n2(b.x + k)} ${n2(y)}Q${n2(b.x)} ${n2(y + up + o * b.w * (s.smile > .6 ? 1 : .95))} ${n2(b.x - k)} ${n2(y)}Z`); }
+    for (const w of R.brows ?? []) { const a = Math.min(1, Math.abs(s.brow) * 1.6 + Math.abs(s.tilt) * 1.6); set(w.w, "opacity", String(n2(a))); set(w.w, "transform", `translate(0 ${n2(-s.brow * w.b.w * .55)}) rotate(${n2(-w.side * s.tilt * -20)} ${n2(w.b.x)} ${n2(w.b.y)})`) }
+    for (const c of R.cheeks) set(c, "opacity", String(n2(s.cheek)));
+    for (const g of R.legs) set(g.g, "transform", `rotate(${n2(Math.sin(s.step + (g.side > 0 ? 0 : Math.PI)) * 30 * s.stride)} ${n2(g.x)} ${n2(g.y)})`);
+    for (const k in R.arms) { const A = R.arms[k], h = hands[k], d = Math.hypot(h[0] - A.from[0], h[1] - A.from[1]) || 1, slack = Math.sqrt(Math.max(0, (A.len * 1.12) ** 2 - d * d)) * .55, side = k === "l" ? 1 : -1, mx = (A.from[0] + h[0]) / 2 - (h[1] - A.from[1]) / d * slack * -side * -1, my = (A.from[1] + h[1]) / 2 + (h[0] - A.from[0]) / d * slack * side, on = p => { const v = new DOMPoint(...p).matrixTransform(A.back); return [n2(v.x), n2(v.y)] }, a = on(A.from), m = on([mx, my]), b = on(h);
+      set(A.a, "d", `M${a}Q${m} ${b}`); if (A.h) set(A.h, "transform", `translate(${n2(b[0] - A.hand[0])} ${n2(b[1] - A.hand[1])})`) }
+    R.zz.forEach((z, i) => { const k = ((t / 2.7 + i / 3) % 1 + 1) % 1, a = s.zz * Math.sin(Math.PI * k) ** .7; set(z, "opacity", String(n2(a))); if (a > .001) { const u = R.space.w / 200; set(z, "transform", `translate(${n2(R.space.x + R.space.w * (.78 + .16 * k) + Math.sin(k * 5 + i) * 6 * u)} ${n2(R.space.y + R.space.h * .1 - k * 62 * u)}) rotate(${n2(-14 + 20 * k)}) scale(${n2((.7 + k * .9) * u)})`) } });
+  }
+
+  // ── 演。每个动作往时间线上加一段“变成什么样”，任何一秒都能单独算出来
+  const REST = { open: 1, wide: 1, pupil: 1, brow: 0, tilt: 0, smile: .4, mouth: 0, bend: 1, cheek: .35, lean: 0, squash: 0, rise: 0, hands: 0, breath: 1, zz: 0, turn: 0 };
+  const MOOD = {
+    "平常 calm": {}, "开心 happy": { open: 0, bend: -1.15, smile: 1, mouth: .55, cheek: .9, hands: .55 }, "微笑 smile": { smile: .95, cheek: .75 }, "难过 sad": { open: .72, brow: .25, tilt: 1, smile: -.75, cheek: .15, squash: .05 },
+    "生气 angry": { open: .78, brow: -.35, tilt: -1, smile: -.65, cheek: .6, squash: .03 }, "担心 worried": { wide: 1.06, pupil: .8, brow: .5, tilt: .8, smile: -.4, mouth: .12, hands: .15 }, "困 sleepy": { open: .4, smile: .02, brow: 0, cheek: .3, squash: .02 },
+    "使劲 effort": { open: .12, bend: -.5, smile: 0, mouth: .32, cheek: .95, brow: -.2, hands: .2 },
+    "惊讶 surprised": { wide: 1.26, pupil: .62, brow: 1, smile: 0, mouth: .85, hands: .85, cheek: .3 }, "睡 asleep": { open: 0, bend: 1, smile: .3, breath: 2.6, zz: 1, lean: 5, squash: .05, cheek: .55 },
+  };
+  function play({ stage, api, names, size, poseOf, boxOf, acts, custom, hooks, say, touch, swing }) {
+    const cast = new Map(), sg = -(stage.up ?? -1);
+    function who(key, need) {
+      let A = cast.get(key);
+      if (!A) {
+        const root = stage.solid ? stage.puppet?.(key) : key; if (!root?.querySelector) throw new Error(`「${typeof key === "string" ? key : key.id}」不是角色。先用 ${stage.solid ? "R.actor" : "OilKit.actor"} 做一个再放进来`);
+        const R = rig(root), seed = +(root.dataset.seed ?? cast.size + 1); A = { key, R, seed, faces: [], looks: [], reach: [], walks: [], blinks: [] }; cast.set(key, A);
+        custom.set(key, [t => body(A, t), ...custom.get(key) ?? []]); touch();
+        const paint = t => draw(R, state(A, t), gaze(A, t), { l: R.arms.l && hand(A, "l", t), r: R.arms.r && hand(A, "r", t) }, t);
+        if (stage.solid) stage.live(key, paint); else hooks.push(paint);
+      }
+      if (need === "eye" && !A.R.eyes.length) throw new Error(`${name(key)} 里没有找到眼睛。自己画的给每只眼睛写 class="eye"，眼珠写 class="pupil"，或者用 OilKit.actor 做`);
+      if (need === "arm" && !Object.keys(A.R.arms).length) throw new Error(`${name(key)} 没有手。自己画的给手臂写 class="arm-r"（一根从肩到手的线），手写 class="hand-r"`);
+      return A;
+    }
+    const name = k => `「${typeof k === "string" ? k : k.id ? "#" + k.id : "角色"}」`;
+    const check = (kind, o) => { if (!o || !Number.isFinite(o.at)) throw new Error(`F.${kind} 要写 at，是到位的那一秒，例如 F.${kind}("#kid", {at:1.2})`) };
+    const face = (A, at, dur, set, spring) => { A.faces.push({ at, dur, set, spring }); A.faces.sort((a, b) => a.at - b.at) };
+    // 每个动作都登记一笔，看片时才知道这一刻有新变化
+    const each = (kind, spec, o, need, f, gap = .12) => { check(kind, o); const list = names(spec), lands = list.map((key, i) => { const at = o.at + i * (o.gap ?? gap), A = who(key, need); const land = f(A, at, i) ?? at; acts.push({ kind, key, at: land, pose: () => null }); return land }); touch(); return { land: Math.max(...lands), lands, keys: list } };
+
+    function state(A, t) {
+      const s = { ...REST, step: 0, stride: 0 };
+      for (const e of A.faces) { if (t <= e.at - e.dur) break; const k = e.spring ? swing(t, e.at, { go: e.dur * .7, wind: e.dur * .3, back: .1, bounce: e.spring }) : soft(seg(t, e.at - e.dur, e.dur)); for (const n in e.set) s[n] = lerp(s[n], e.set[n], k) }
+      for (const w of A.walks) { const k = seg(t, w.from, w.take); if (k > 0 && k < 1) { const env = Math.min(1, k * 6, (1 - k) * 6); s.step = w.steps * Math.PI * ease(k); s.stride = env; s.turn = lerp(s.turn, w.dir, env) } }
+      // 眨眼：自己写的，加上隔两三秒自动眨一下
+      let shut = 0; const pulse = b => { const q = t - b; if (q > -.08 && q < .16) shut = Math.max(shut, q < 0 ? 1 + q / .08 : 1 - q / .16) }; A.blinks.forEach(pulse);
+      if (A.auto !== false) for (let i = 0, b = .9 + noise(A.seed) * 1.4; b < t + .2; i++, b += 1.9 + noise(A.seed * 7 + i) * 2.1) if (t - b < .2) pulse(b);
+      s.open *= 1 - shut * .98; return s;
+    }
+    const ease = k => { const a = .16; return k < a ? k * k / (2 * a) / (1 - a) : k > 1 - a ? 1 - (1 - k) ** 2 / (2 * a) / (1 - a) : (k - a / 2) / (1 - a) };
+    // 身体跟着情绪走：呼吸、压扁、跳起、歪一点、走路时一颠一颠
+    function body(A, t) {
+      const s = state(A, t), r = size(A.key), b = Math.sin(t * TAU / (s.breath > 1.5 ? 3.1 : 2.6) + A.seed) * .008 * s.breath, q = s.squash - b, k = s.stride, o = { hinge: [0, 1], sx: 1 + q * .6, sy: 1 - q, rz: s.lean * -sg * -1 + 3.4 * k * Math.sin(s.step), y: -sg * (Math.max(0, s.rise) * r.h + Math.abs(Math.sin(s.step)) * .035 * r.h * k) };
+      for (const e of A.reach) o.rz += e.lean(t) * sg; return o;
+    }
+    // 角色自己的坐标和场地坐标互换，绕着脚底转
+    function toWorld(A, p, t) { const r = size(A.key), q = poseOf(A.key, t), v = A.R.space, x = ((p[0] - v.x) / v.w - .5) * r.w, y = ((p[1] - v.y) / v.h - 1) * r.h * sg, a = q.rz / 57.2958, X = x * q.s * q.sx, Y = y * q.s * q.sy; return [r.x + q.x + X * Math.cos(a) - Y * Math.sin(a), r.y + q.y + r.h / 2 * sg + X * Math.sin(a) + Y * Math.cos(a)] }
+    function toLocal(A, w, t) { const r = size(A.key), q = poseOf(A.key, t), v = A.R.space, a = -q.rz / 57.2958, X = w[0] - r.x - q.x, Y = w[1] - r.y - q.y - r.h / 2 * sg, x = (X * Math.cos(a) - Y * Math.sin(a)) / (q.s * q.sx), y = (X * Math.sin(a) + Y * Math.cos(a)) / (q.s * q.sy); return [(x / r.w + .5) * v.w + v.x, (y * sg / r.h + 1) * v.h + v.y] }
+    const spot = to => { if (typeof to === "function") return to; if (stage.isPoint(to)) return () => [to.x, to.y]; const key = names(to)[0]; return t => { const b = boxOf(key, t); return [b.x, b.y] } };
+    function gaze(A, t) {
+      let g = [0, 0]; const v = A.R.space, e = A.R.gazeAt ?? [v.x + v.w / 2, v.y + v.h * .35];
+      for (const l of A.looks) { const k = soft(seg(t, l.at - .15, .15)) * (l.until ? 1 - soft(seg(t, l.until, .2)) : 1); if (k <= 0) continue; let d = l.dir; if (!d) { const p = toLocal(A, l.to(t), t), x = p[0] - e[0], y = p[1] - e[1], n = Math.hypot(x, y) + v.w * .25; d = [x / n, y / n] } g = [lerp(g[0], d[0], k), lerp(g[1], d[1], k)] }
+      return g;
+    }
+    // 手在哪：垂着，走路时前后摆，激动时抬起来，伸手时去够那样东西，拿到以后收在身前
+    function hand(A, side, t) {
+      const a = A.R.arms[side], v = A.R.space, s = state(A, t), k = side === "l" ? -1 : 1, up = [a.from[0] + k * a.len * .72, a.from[1] - a.len * .62]; let h = [lerp(a.rest[0], up[0], s.hands) + Math.sin(s.step) * k * s.stride * v.w * .05, lerp(a.rest[1], up[1], s.hands) - Math.abs(Math.sin(s.step)) * s.stride * v.h * .02];
+      for (const e of A.reach) if (e.side === side) { const g = clamp(swing(t, e.at, { go: .26, wind: .16, back: .12 }), -.2, 1.06), out = soft(seg(t, e.at + e.hold, .36)); if (!g) continue; const p = toLocal(A, e.point(), t), rest = e.take ? [a.from[0] + k * v.w * .16, a.from[1] + a.len * .42] : h; h = [0, 1].map(i => lerp(lerp(h[i], p[i], g), rest[i], out)) }
+      return h;
+    }
+    return Object.assign(api, {
+      // 看：to 写一样东西就一直盯着它，写 "left" "right" "up" "down" 是往那边看，"front" 是看观众
+      look: (spec, o) => each("look", spec, o, "eye", (A, at) => { const dir = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1], front: [0, 0] }[o.to]; if (!dir && o.to === undefined) throw new Error('F.look 要写 to，看哪一样，例如 F.look("#kid", {at:1, to:"#cup"})'); A.looks.push({ at, dir, to: dir ? null : spot(o.to), until: o.until }); A.looks.sort((a, b) => a.at - b.at) }),
+      // 眨眼。平时会自己眨，auto:false 关掉
+      blink: (spec, o) => each("blink", spec, o, "eye", (A, at) => { if (o.auto === false) A.auto = false; for (let i = 0; i < (o.times ?? 1); i++) A.blinks.push(at + i * .26) }),
+      // 惊讶：先一缩，再弹起来，眼睛睁大，嘴张开。hold 之后放松成 then 那种心情
+      surprise: (spec, o) => each("surprise", spec, o, "eye", (A, at) => { const m = pick(MOOD, "惊讶", "心情"), big = o.amount ?? 1; face(A, at - .16, .16, { squash: .12 * big, open: .55 }); face(A, at, .16, { ...REST, ...m, squash: -.09 * big, rise: .09 * big }, .9); face(A, at + .2, .17, { rise: 0, squash: .04 }); face(A, at + .36, .16, { squash: 0 }); if (o.hold !== 0) face(A, at + (o.hold ?? .9) + .3, .3, { ...REST, ...pick(MOOD, o.then ?? "担心", "心情") }); say("surprise", at, o) }),
+      // 换一种心情：as 写 开心 微笑 难过 生气 担心 困 惊讶 平常
+      feel: (spec, o) => each("feel", spec, o, "eye", (A, at) => { face(A, at, o.take ?? .24, { ...REST, ...pick(MOOD, o.as ?? "开心", "心情") }, o.take ? 0 : .6); if (o.hop ?? /开心|happy/.test(o.as ?? "开心")) { face(A, at + .02, .2, { rise: .07, squash: -.05 }); face(A, at + .22, .18, { rise: 0, squash: .06 }); face(A, at + .4, .16, { squash: 0 }) } say("feel", at, o) }),
+      // 困：眼皮往下掉，头一点一点的。nods 是点几下
+      sleepy: (spec, o) => each("sleepy", spec, o, "eye", (A, at) => { const m = pick(MOOD, "困", "心情"), n = o.nods ?? 2; face(A, at, .7, { ...REST, ...m }); let q = at; for (let i = 0; i < n; i++) { const deep = .55 + i * .25; face(A, q + .62, .55, { open: .4 - .34 * deep, lean: 5 * deep, squash: .03 + .05 * deep }); face(A, q + .8, .14, { open: .56, lean: -1.5, squash: 0 }); q += 1.05 } if (n) face(A, q, .3, { open: .36, lean: 0 }); return at }),
+      // 睡着：眼睛合上，歪下去，呼吸变慢变深。z:false 不飘字母
+      sleep: (spec, o) => each("sleep", spec, o, "eye", (A, at) => { A.looks.push({ at, dir: [0, .3] }); A.looks.sort((a, b) => a.at - b.at); const { zz, ...m } = pick(MOOD, "睡", "心情"); face(A, at, o.take ?? .8, { ...REST, ...m, ...(o.lean !== undefined ? { lean: o.lean } : {}) }); if (o.z !== false) face(A, at + 1, .6, { zz }); say("sleep", at, o) }),
+      // 伸手：to 写要碰的东西。take:true 拿在手里跟着走，已经拿着时写 to 和 drop:true 是放到那里
+      reach: (spec, o) => each("reach", spec, o, "arm", (A, at) => {
+        const c = A.hold; let point, item = null, end;
+        if (o.drop) { if (!c) throw new Error(`${name(A.key)} 手里没有东西，先写 take:true 拿起来`); end = o.to === undefined ? null : spot(o.to); point = () => { const g = toWorldAt(c), d = end ? end(at) : null; return d ? [d[0] + g[0], d[1] + g[1]] : [size(c.item).x + g[0], size(c.item).y + g[1]] }; c.until = at; A.hold = null }
+        else { if (o.to === undefined) throw new Error('F.reach 要写 to，够哪一样，例如 F.reach("#kid", {at:2, to:"#cup", take:true})'); if (stage.isPoint(o.to)) point = () => [o.to.x, o.to.y]; else { item = names(o.to)[0]; let memo; point = () => memo ??= (() => { const b = boxOf(item, at), r = size(A.key), p = poseOf(A.key, at - .5), x = r.x + p.x, side = Math.sign(x - b.x) || 1; return o.grip ? [b.x + (o.grip[0] - .5) * b.w, b.y + (o.grip[1] - .5) * b.h * sg] : [b.x + side * Math.min(b.w * .34, Math.abs(x - b.x)), b.y + .04 * b.h * sg] })() } }
+        const mid = () => { const r = size(A.key); return point()[0] - (r.x + poseBefore(A, at)) }, side = o.hand ? { left: "l", right: "r", "左": "l", "右": "r" }[o.hand] ?? o.hand : o.drop ? c.side : mid() < 0 ? "l" : "r", use = A.R.arms[side] ? side : Object.keys(A.R.arms)[0];
+        const shoulder = A.R.arms[use].from, goal = toLocal(A, point(), at), far0 = Math.hypot(goal[0] - shoulder[0], goal[1] - shoulder[1]) / A.R.arms[use].len; if (far0 > 2.4) throw new Error(`${name(A.key)} 在 ${at} 秒够不着，差了 ${n2(far0)} 条手臂那么远。先走过去：F.walk(${typeof A.key === "string" ? `"${A.key}"` : `"#${A.key.id}"`}, {at:${n2(Math.max(.1, at - .5))}, to:那样东西})，再伸手`);
+        // 够得远就整个人倾过去
+        let far; const lean = t => { const k = soft(seg(t, at - .34, .34)) * (1 - soft(seg(t, at + (o.hold ?? .25), .4))); if (!k) return 0; far ??= (() => { const r = size(A.key); return clamp(mid() / r.w, -1.2, 1.2) * 6 })(); return far * k };
+        A.reach.push({ at, side: use, point, hold: o.hold ?? .25, take: !!(o.take && item), lean });
+        A.looks.push({ at: at - .3, to: () => point(), until: at + (o.hold ?? .25) + .2 }); A.looks.sort((a, b) => a.at - b.at);
+        if (o.take && item) { const H = A.hold = { item, side: use, at, until: Infinity, grab: null }; H.grab = () => H.memo ??= toWorld(A, hand(A, use, at), at); custom.set(item, [...custom.get(item) ?? [], t => { if (t <= H.at) return null; const h = toWorld(A, hand(A, use, Math.min(t, H.until)), Math.min(t, H.until)), g = H.grab(); return { x: h[0] - g[0], y: h[1] - g[1], z: (stage.solid ? .05 : 0) } }]); touch() }
+        say(o.drop ? "put" : "reach", at, o);
+        function toWorldAt(H) { const g = H.grab(), b = boxOf(H.item, H.at); return [g[0] - b.x, g[1] - b.y] }
+      }),
+      // 走：to 写另一样东西（停在它旁边）、{x}、"left" "right"（走出画面），或 shift:[x, y]。take 是走几秒，不写按路程算
+      walk: (spec, o) => each("walk", spec, o, null, (A, at) => {
+        if (o.to === undefined && !o.shift) throw new Error('F.walk 要写去哪，例如 F.walk("#kid", {at:3, to:"right"})'); const r = size(A.key), p = poseOf(A.key, at - .001), x = r.x + p.x, y = r.y + p.y; let X = x, Y = y;
+        if (o.shift) { X += o.shift[0]; Y += o.shift[1] ?? 0 } else if (o.to === "left" || o.to === "right") X += (o.to === "left" ? -1 : 1) * (stage.span() * (stage.aspect?.() ?? 1.78) + r.w); else if (stage.isPoint(o.to)) { X = o.to.x ?? x; Y = o.to.y ?? y } else { const b = boxOf(names(o.to)[0], at); X = b.x + Math.sign(x - b.x || -1) * (b.w / 2 + r.w * .56) }
+        const dx = X - x, dy = Y - y, d = Math.hypot(dx, dy), steps = Math.max(2, Math.round(d / (r.h * .3))), take = o.take ?? clamp(steps * .23, .6, 3.4), from = at - take, dir = Math.sign(dx);
+        A.walks.push({ from, take, steps, dir }); acts.push({ kind: "walk", key: A.key, from, at, pose: t => { const k = seg(t, from, take); return k ? { x: dx * ease(k), y: dy * ease(k) } : null } }); touch();
+        A.looks.push({ at: from, dir: [dir * .9, 0], until: at }); A.looks.sort((a, b) => a.at - b.at);
+        const n = Math.min(steps, Math.floor(take / .2)); for (let i = 1; i <= n; i++) say("walk", from + take * i / n, o, { pitchRate: i % 2 ? 1 : .94 }); return at;
+      }),
+    });
+    function poseBefore(A, t) { return poseOf(A.key, t - .5).x }
+  }
+  if (OilKit) { actor.rig = rig; actor.play = play; actor.moods = Object.keys(MOOD).map(k => k.split(" ")[0]); OilKit.actor = actor }
+})(typeof window === "undefined" ? globalThis : window);
+
+;
+// ---- shots.js ----
+// 镜头和动作：只说看什么、占多大、停多久，路线、蓄力、影子和音效落点都在这里算。
+// 平面页面、立体场景和各风格自己的舞台共用同一份写法：
+//   OilKit.shots("#world")  一块普通页面，HTML 和 SVG 都行。不写就用 #world，没有就把整页当成画布
+//   OilKit.shots(D)         风格给的舞台，S.desktop、S.sheet 那些返回的东西。D.render 会自动一起跑
+//   OilKit.shots(await OilKit.real({place:"wall"}))  立体场景
+(function (global) {
+  const OilKit = global.OilKit;
+  if (!OilKit) throw new Error("shots.js 要放在 oil-runtime.js 后面");
+  const { clamp, lerp, bezier } = OilKit.ease, TAU = Math.PI * 2;
+  const seg = (t, a, d) => clamp((t - a) / d), soft = k => k * k * (3 - 2 * k), arr = x => x == null ? [] : Array.isArray(x) ? x : [x];
+  const noise = s => { const v = Math.sin(s * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v) };
+  const cam = bezier(.52, 0, .12, 1);
+
+  // 一下动作的快慢。返回 0 到 1 的进度：先往回收一点，快速出去，到位时还带着一点劲，轻轻稳住。
+  // at 是到位的那一刻，音效就落在这里。peek 是还没出场的东西先探一下头。
+  function swing(t, at, { wind = .16, go = .26, back = .07, peek = 0, bounce = 1 } = {}) {
+    const start = at - go, v = .34;
+    if (t <= start - wind) return 0;
+    const pull = peek ? peek * Math.sin(Math.PI * seg(t, start - wind, wind * 1.15)) : -back * soft(seg(t, start - wind, wind));
+    if (t <= start) return pull;
+    const from = peek ? pull : -back;
+    if (t < at) { const s = (t - start) / go, s2 = s * s, s3 = s2 * s; return from + (1 - from) * ((3 * s2 - 2 * s3) + v * (s3 - s2)) }
+    const q = t - at, w = 15;
+    return 1 + bounce * v / go / w * Math.exp(-9 * q) * Math.sin(w * q);
+  }
+
+  const ZERO = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, s: 1, o: 1, clip: null, hinge: null };
+  const join = (p, q) => {
+    if (!q) return p;
+    for (const k of ["x", "y", "z", "rx", "ry", "rz"]) if (q[k]) p[k] += q[k];
+    for (const k of ["sx", "sy", "s", "o"]) if (q[k] !== undefined) p[k] *= q[k];
+    if (q.clip) p.clip = q.clip;
+    if (q.hinge) p.hinge = q.hinge;
+    return p;
+  };
+
+  // 默认的声音。sound 写 false 就不响，写名字或文件就换掉。
+  const VOICE = {
+    flip: { sample: "card-land", db: -9 }, grow: { sample: "bubble-pop", db: -12 }, draw: { sample: "marker-line", db: -16 }, stack: { sample: "card-land", db: -13 },
+    drop: { sample: "wood-set", db: -12 }, leave: { type: "card-lift", db: -18 }, split: { sample: "silk-swipe", db: -17 }, move: { sample: "page-flick", db: -19 }, camera: { sample: "silk-swipe", db: -24 },
+    // 角色的动作。没写 sample 的平时不响，写了 sound 才响
+    surprise: { sample: "question-pluck", db: -15 }, reach: { sample: "paper-touch", db: -17 }, put: { sample: "wood-set", db: -14 }, walk: { sample: "paper-quiet", db: -24 }, feel: { db: -16 }, sleep: { db: -18 },
+  };
+
+  function shots(place, { drift = .012, blur = .045, ...more } = {}) {
+    const stage = shots.stage(place, more), up = stage.up ?? -1, acts = [], views = [], sounds = [], swish = [], custom = new Map(), hooks = [], kicks = [];
+    let plan = null, order = null, seed = 0, told = false, lines = null;
+    const names = spec => { const list = stage.items(spec); if (!list.length) throw new Error(`镜头工具找不到 ${say0(spec)}。写选择器（"#card"、".side"）、元素，或者一组。它要在画布里面${stage.world?.id ? "，画布是 #" + stage.world.id : ""}`); return list }, say0 = q => Array.isArray(q) ? "[" + q.map(say0).join("、") + "]" : typeof q === "string" ? `「${q}」` : q?.id ? "#" + q.id : q === undefined ? "，没有写是哪一样" : typeof q === "object" ? JSON.stringify(q)?.slice(0, 60) : String(q);
+
+    const samples = global.OilKit?.styled?.tokens?.audio?.shotSounds?.value;
+    const say = (kind, at, o, more = {}, list = sounds) => {
+      if (o.sound === false || !Number.isFinite(at)) return;
+      const own = typeof o.sound === "string" ? { sample: o.sound } : o.sound;
+      const base = own?.type || own?.sample ? { db: VOICE[kind].db }
+        : samples?.[kind] ? { sample: samples[kind], db: VOICE[kind].db } : VOICE[kind];
+      if (!own?.sample && !own?.type && !base.sample && !base.type) return;
+      list.push({ kind, at: +Math.max(0, at).toFixed(3), ...base, ...own, ...(o.db !== undefined ? { db: o.db } : {}), ...more });
+    };
+    // 一串东西前后错开：间隔略有长短，不像机器数拍子
+    function times(list, o, gap = .075) {
+      const g = o.gap ?? gap, my = ++seed;
+      if (typeof g === "function") return list.map((_, i) => o.at + g(i, list.length));
+      return list.map((_, i) => o.at + i * g + (g ? (noise(my * 31 + i) - .5) * g * .34 : 0));
+    }
+    // 很多下连在一起时只响几下，越往后越轻，最后一下收住
+    function voices(kind, list, o) {
+      if (list.length <= 5) return list.forEach((at, i) => say(kind, at, o, i ? { pitchRate: 1 + .05 * ((i * 2) % 5 - 2) } : {}));
+      const s = [...list].sort((a, b) => a - b); let last = -9;
+      s.forEach((at, i) => { const end = i === s.length - 1; if (end || at - last > .095 && i < s.length * .82) { last = at; say(kind, at, o, end ? {} : { db: Math.round((o.db ?? VOICE[kind].db) - 5 - i / s.length * 3), pitchRate: .94 + .16 * (i / s.length) }) } });
+    }
+    function act(kind, spec, o, make, gap) {
+      if (!o || !Number.isFinite(o.at)) throw new Error(`F.${kind} 要写 at，是到位的那一秒，例如 F.${kind}("#card", {at:1.2})`);
+      const list = names(spec), at = times(list, o, gap);
+      list.forEach((key, i) => acts.push({ kind, key, at: at[i], opts: o, pose: make(key, at[i], i, list) }));
+      voices(kind, at, o); order = null;
+      if (o.weight) at.forEach(t => kicks.push({ at: t, amp: .012 * o.weight }));
+      return { land: Math.max(...at), lands: at, keys: list };
+    }
+    const size = key => stage.rest(key);
+    // 刚露面的那几帧：平面是渐显，立体是从小长出来。没有哪一样是一帧之内突然整个冒出来的
+    const thick = key => stage.solid || !!stage.thick?.(key);   // 真有厚度的，从小长出来，抬起来靠高度
+    const show = (k, key) => k <= 0 ? { o: 0 } : thick(key) ? { sx: Math.max(.02, soft(k)), sy: Math.max(.02, soft(k)), o: 1 } : { o: soft(k) };
+    // 前面的动作做完以后，它现在在哪、多大。接着写下一个动作就从这里走
+    const here = (key, t) => { const r = size(key), p = poseOf(key, t); return { x: r.x + p.x, y: r.y + p.y, w: r.w * p.s, h: r.h * p.s } };
+    // 从哪边来：给出离开原位多远，单位是这样东西自己的大小
+    const way = (from, r, far = 1) => ({ left: [-r.w * far, 0], right: [r.w * far, 0], top: [0, up * r.h * far], bottom: [0, -up * r.h * far] })[from] ?? from;
+
+    // F.wide({at:2}) 是看整张画布。别的少写了看谁，直接说清楚
+    const aim = f => (spec, o) => spec && typeof spec === "object" && !Array.isArray(spec) && !spec.nodeType && !spec.el ? f(undefined, { ...spec, ...o }) : f(spec, o);
+    const whole = s => { if (s === "all") return true; if (!stage.world) return false; try { const l = stage.items(s); return l.length === 1 && l[0] === stage.world } catch { return false } };
+    const api = {
+      stage,
+      // ── 动作。at 都是到位的那一秒（leave 是松手的那一秒）
+      // 翻上来：沿一条边立起来
+      flip: (spec, o) => act("flip", spec, o, (key, at) => { const side = { bottom: [0, 1], top: [0, -1], left: [-1, 0], right: [1, 0] }[o.from ?? "bottom"], ax = side[0] ? "ry" : "rx", dir = side[0] ? -side[0] : side[1];
+        return t => { const g = swing(t, at, { go: .28, wind: .22, peek: .16, ...o.feel }); return { hinge: t < at + .5 ? side : null, [ax]: dir * 90 * (1 - g), o: g > .004 ? 1 : 0 } } }),
+      // 长出来：从一个点或一条边撑开。axis:"y" 是一截一截往下长，steps 给每一截到多长
+      grow: (spec, o) => act("grow", spec, o, (key, at) => {
+        if (o.steps) { const st = o.steps; return t => { let h = st[0][1]; for (let i = 1; i < st.length; i++) h = lerp(h, st[i][1], clamp(swing(t, st[i][0], { go: .2, wind: .1, back: .012, ...o.feel }), -1, 1.02)); return { clip: [0, 0, clamp(1 - h), 0], o: h > .001 ? 1 : 0 } } }
+        return t => { const g = swing(t, at, { go: .24, wind: .13, peek: .12, bounce: 1.5, ...o.feel }), v = (swing(t + .02, at, { go: .24, wind: .13, peek: .12, bounce: 1.5, ...o.feel }) - g) / .02 * .012;
+          return { hinge: t > at + .5 ? null : o.from ? { bottom: [0, 1], top: [0, -1], left: [-1, 0], right: [1, 0] }[o.from] : [0, 0], s: Math.max(.0001, g), sx: 1 - clamp(v, -.12, .12), sy: 1 + clamp(v, -.12, .12), o: g > .004 ? 1 : 0 } } }),
+      // 抽出来：先试两下，停住，再一把拉开。inside:true 时只露出已经抽出来的部分
+      draw: (spec, o) => act("draw", spec, o, (key, at) => { const f = o.from ?? "left", r = size(key), [dx, dy] = way(f, r, o.far ?? 1.06);
+        return t => { const g = swing(t, at, { go: .3, wind: .2, back: 0, ...o.feel }), a = at - .3 - .34, tug = o.tug === false ? 0 : .05 * Math.sin(Math.PI * seg(t, a, .15)) + .08 * Math.sin(Math.PI * seg(t, a + .17, .15)), k = 1 - g - tug;
+          const hid = clamp(k * (dx ? Math.abs(dx) / r.w : Math.abs(dy) / r.h)), clip = o.inside && k > .0005 ? ["top", "right", "bottom", "left"].map(n => n === f ? hid : 0) : null;
+          return { x: dx * k, y: dy * k, rz: o.inside ? 0 : 2.2 * (1 - g) * Math.sign(dx || 1), clip, ...show(seg(t, a - .16, .16), key) } } }),
+      // 叠上去：从镜头这一边落下来，压住，边上轻轻晃一下
+      stack: (spec, o) => act("stack", spec, o, (key, at, i) => { const r = size(key), tilt = (noise(seed * 7 + i) - .5) * 2 * (o.tilt ?? 9), h = (o.lift ?? .9) * Math.min(r.w, r.h);
+        return t => { const g = swing(t, at, { go: .25, wind: 0, back: 0, bounce: .55, ...o.feel }); return { z: h * Math.max(0, 1 - g), s: 1 + (thick(key) ? 0 : .32 * Math.max(0, 1 - g) - .02 * Math.max(0, g - 1)), rz: tilt * (1 - g), y: up * r.h * .16 * (1 - g), ...show(seg(t, at - .3, .12), key) } } }),
+      // 掉下来站住：从上面落下，压扁一点再弹直。立体场景里“上面”是桌面、地面、搁板的上面
+      drop: (spec, o) => act("drop", spec, o, (key, at, i) => { const high = o.high ?? stage.span() * .42, T = o.go ?? .34, tilt = (noise(seed * 9 + i) - .5) * (o.tilt ?? 10);
+        return t => { const u = clamp((t - at + T) / T), q = Math.max(0, t - at), B = .15, hop = q < B ? .045 * high * 4 * (q / B) * (1 - q / B) : 0, sq = q > 0 ? .1 * Math.exp(-13 * q) * Math.cos(30 * q) : 0, up1 = high * (1 - u * u) + hop, a = show(seg(t, at - T - .1, .14), key), k = a.sx ?? 1; if (!stage.solid && thick(key)) return { z: up1, rz: tilt * (1 - u), sx: k * (1 + sq * .3), sy: k * (1 + sq * .3), o: a.o };
+          return { y: up * up1, rz: tilt * (1 - u), hinge: [0, 1], sx: k * (1 + sq * .6), sy: k * (1 - sq), o: a.o } } }),
+      // 撤走：先抬一下，再加速离开。to 写往哪边，spin 是带着转多少。on:{x,y,rz} 是掉在哪里停住，会弹一下，返回的 land 是落地那一秒
+      leave: (spec, o) => { const falls = [], out = act("leave", spec, o, (key, at, i) => { const r = here(key, at), n = noise(seed * 13 + i), f = o.to ?? "bottom", S = stage.span(), pace = o.pace ?? S * 3.1, spin = (o.spin ?? 26) * (o.spin || n > .5 ? 1 : -1) * (o.spin ? 1 : .6 + n * .8), lift = t => ({ z: .05 * S * soft(seg(t, at - .22, .22)), y: up * r.h * .05 * soft(seg(t, at - .22, .22)), rz: -spin * .07 * soft(seg(t, at - .22, .22)) });
+        const on = typeof o.on === "function" ? o.on(i, key) : o.on;
+        if (on) { const X = (on.x ?? r.x) - r.x, Y = on.y - r.y, T = Math.sqrt(Math.abs(Y) / pace), hit = at + T, B = .16; falls.push(hit); say("stack", hit, o.landing === undefined ? { sound: o.sound === false ? false : undefined } : { sound: o.landing });
+          return t => { if (t <= at) return lift(t); const k = clamp((t - at) / T), a = clamp((t - hit) / B), b = clamp((t - hit - B) / (B * .6)), hop = -Y * .05 * (4 * a * (1 - a) + .3 * 4 * b * (1 - b)), q = Math.max(0, t - hit), l = lift(at); return { x: X * k * k + (on.slide ?? 0) * (1 - Math.exp(-7 * q)), y: lerp(l.y, Y, k * k) + hop, z: lerp(l.z, on.z ?? 0, k), rz: lerp(l.rz, on.rz ?? 0, k ** 1.3) + (q > 0 ? 3 * Math.sign(on.rz || 1) * Math.exp(-9 * q) * Math.sin(24 * q) : 0) } } }
+        const [dx, dy] = f === "bottom" ? [(n - .5) * r.w * 1.4, -up] : way(f, { w: 1, h: 1 });
+        return t => { const l = lift(t); if (t <= at) return l; const q = t - at, d = q * q, gone = d * pace > S * 3; return { x: f === "bottom" ? dx * q : dx * d * pace, y: l.y + dy * d * pace, z: l.z * (1 + q), rz: l.rz + spin * q * 1.5, rx: f === "bottom" ? -34 * q : 0, o: gone ? 0 : 1 } } }, .05);
+        if (falls.length) { out.lands = falls; out.land = Math.max(...falls) } return out },
+      // 换位置：to 写另一样东西、坐标，或者每样各去哪的函数；shift:[x,y] 是从现在的地方挪多少。会跟着变大小，路上带一点弧度
+      move: (spec, o) => act("move", spec, o, (key, at, i, list) => { const r = here(key, at), dst = o.shift ? { x: r.x + o.shift[0], y: r.y + o.shift[1] } : typeof o.to === "function" ? o.to(i, key, list) : o.to, q = dst && !stage.isPoint(dst) ? size(names(dst)[0]) : { x: r.x, y: r.y, ...dst }, k = o.scale ?? (q.w ? (o.match === "h" ? q.h / r.h : q.w / r.w) : 1), dx = q.x - r.x, dy = q.y - r.y, d = Math.hypot(dx, dy), go = o.go ?? clamp(.26 + .16 * d / stage.span(), .26, .55), bend = (o.arc ?? .07) * (noise(seed * 5 + i) > .5 ? 1 : -1);
+        return t => { const g = swing(t, at, { go, wind: .17, back: Math.min(.06, .06 * stage.span() / 3 / (d || 1)), ...o.feel }), a = Math.sin(Math.PI * clamp(g)); return { x: dx * g - dy * bend * a, y: dy * g + dx * bend * a, z: (o.lift ?? .05) * stage.span() * a, s: Math.exp(Math.log(k) * clamp(g, -.2, 1.1)), rz: (q.rz ?? 0) * g + (o.lean ?? 5) * a * Math.sign(dx || 1) * (stage.solid ? -1 : 1) } } }, .05),
+      // 拆开再拼好：从中心往外散，back 是拼回去的那一秒，不写就停在散开的样子
+      split: (spec, o) => { const list = names(spec), b = stage.union(list.map(size)), spread = o.spread ?? .55; const out = act("split", spec, { gap: .018, ...o }, (key, at, i) => { const r = size(key), dx = r.x - b.x, dy = r.y - b.y, tilt = (noise(seed * 3 + i) - .5) * (o.tilt ?? 14), back = o.back === undefined ? Infinity : o.back + (at - o.at);
+        return t => { const g = swing(t, at, o.feel) - swing(t, back, { go: .3, wind: .16 }); return { x: dx * spread * g, y: dy * spread * g, z: .04 * stage.span() * clamp(g), rz: tilt * g } } });
+        if (o.back !== undefined) { say("stack", o.back, o); out.land = o.back } return out },
+      // 自己写的动作也从这里走，镜头才知道它在哪。fn(t) 返回 {x,y,z,rx,ry,rz,s,o}
+      pose: (spec, fn) => { names(spec).forEach((key, i) => custom.set(key, [...custom.get(key) ?? [], t => fn(t, i)])); return api },
+      each: f => (hooks.push(f), api),
+      // 画面上的一句话，够大，看得清，哪种场地都一样。**要紧的字** 会换颜色。until 不写就到下一句
+      say(text, { at = 0, until, place = "bottom", size = 1, color = "#fff", mark = "#ffd873" } = {}) {
+        if (!lines) { lines = []; const st = document.createElement("style"); st.textContent = ".oil-say{position:absolute;z-index:50;left:7%;right:7%;text-align:center;font:750 calc(var(--u)*6.1)/1.28 'Alibaba PuHuiTi 3.0','PingFang SC','Microsoft YaHei',sans-serif;letter-spacing:.02em;pointer-events:none;text-wrap:balance;text-shadow:0 0 .5em rgba(10,14,26,.55),0 .05em .1em rgba(10,14,26,.7)}.oil-say b{font-weight:inherit}.oil-say[data-low]::before{content:'';position:absolute;z-index:-1;inset:-1.6em -20vw -8vh;background:linear-gradient(transparent,rgba(8,11,24,.5))}"; document.head.append(st);
+          hooks.push(t => lines.forEach((l, i) => { const end = l.until ?? lines.filter(m => m.at > l.at && m.place === l.place).reduce((a, m) => Math.min(a, m.at), Infinity), k = soft(seg(t, l.at - .12, .22)) * (end === Infinity ? 1 : 1 - soft(seg(t, end - .16, .14))); l.el.style.visibility = k > .004 ? "" : "hidden"; l.el.style.opacity = +k.toFixed(3); l.el.style.transform = `translateY(${((1 - k) * .35).toFixed(3)}em)` })) }
+        const el = document.createElement("div"); el.className = "oil-say"; el.dataset.role = "subtitle"; el.dataset.key = ""; if (place === "bottom") el.dataset.low = ""; el.style.setProperty("--u", `calc(min(100vw,100vh)*${.01 * size})`); el.style[place === "top" ? "top" : "bottom"] = place === "middle" ? "44%" : "7%"; el.style.color = color;
+        String(text).split(/\*\*/).forEach((s, i) => { const n = i % 2 ? document.createElement("b") : document.createTextNode(s); if (i % 2) { n.textContent = s; n.style.color = mark } el.append(n) }); document.body.append(el); lines.push({ el, at, until, place }); return api },
+      sound: (at, what, o = {}) => { sounds.push({ kind: "extra", at, ...(typeof what === "string" ? { sample: what } : what), ...o }); return api },
+
+      // ── 镜头，只有四种理由。at 是到位的那一秒，不写就接在上一镜停完之后，路上走多久由远近算
+      close: aim((spec, o = {}) => look("close", spec, { fill: .62, ...o })),       // 推近看清一处
+      wide: aim((spec = "all", o = {}) => look("wide", spec, { fill: whole(spec) ? stage.whole ?? .88 : .88, ...o })),  // 拉远看到全部
+      follow: aim((spec, o = {}) => look("follow", spec, { fill: .3, ...o })),       // 跟着东西走
+      through: aim((spec, o = {}) => look("through", spec, { fill: "cover", hold: .2, ...o })), // 穿过去进下一幕
+    };
+    function look(why, spec, o) {
+      if (spec === undefined) throw new Error(`F.${why} 少写了看哪一样，例如 F.${why}("#card", {at:2})。要看整张画布写 F.wide({at:2})`);
+      if (o.at !== undefined && !Number.isFinite(o.at)) throw new Error(`F.${why} 的 at 要写秒数，现在是 ${o.at}`);
+      if (o.fill !== undefined && o.fill !== "cover" && !(o.fill > 0 && o.fill <= 6)) throw new Error(`F.${why} 的 fill 写 0 到 1，是它占画面几成，铺满写 "cover"。现在是 ${o.fill}`);
+      if (views[0]?.auto) views.length = 0;
+      if (o.at !== undefined && views.length && views.at(-1).at !== undefined && o.at <= views.at(-1).at) throw new Error("镜头要按先后写：" + why + " 的 at 不能早于上一镜");
+      views.push({ why, spec, hold: .9, ...o, own: { at: o.at, take: o.take, settle: o.settle } }); replan(); return api;
+    }
+
+    // 素材没到齐之前量的不算数，到齐了从头再排一次
+    function replan() { plan = null; swish.length = 0; for (const v of views) { v.at = v.own.at; v.take = v.own.take; v.keys = undefined; v.settle = v.own.settle } }
+
+    // 一样东西在 t 秒的位置：原位加上所有动作，再加上它外面那层的
+    function poseOf(key, t) {
+      order ??= acts.reduce((m, a) => (m.has(a.key) ? m.get(a.key).push(a) : m.set(a.key, [a]), m), new Map());
+      const p = { ...ZERO }; for (const a of order.get(key) ?? []) join(p, a.pose(t)); for (const f of custom.get(key) ?? []) join(p, f(t));
+      return p;
+    }
+    // 是这里在动它，还是风格自己的动作在动它
+    const driven = key => { for (let q = key; q; q = stage.parent(q)) if (order.has(q) || custom.has(q)) return true; return false };
+    function boxOf(key, t) {
+      const p = poseOf(key, t), r = stage.where && !driven(key) ? stage.where(key, t) : size(key), k = p.s; let b = { x: r.x + p.x, y: r.y + p.y, z: (r.z ?? 0) + p.z, w: r.w * k, h: r.h * k, d: r.d, w0: k };
+      if (p.clip?.[2]) { const h = b.h * (1 - p.clip[2]); b.y += up * (b.h - h) / 2; b.h = h } // 往下长的东西，只算露出来的那截
+      for (let q = stage.parent(key); q; q = stage.parent(q)) if (order.has(q) || custom.has(q)) { const R = size(q), P = poseOf(q, t); b = { ...b, x: R.x + P.x + (b.x - R.x) * P.s, y: R.y + P.y + (b.y - R.y) * P.s, w: b.w * P.s, h: b.h * P.s } }
+      return b;
+    }
+    const target = (v, t) => { const list = v.keys ??= whole(v.spec) ? null : arr(v.spec).flatMap(names); const l = (list ?? (stage.fit ? stage.names() : null))?.map(k => boxOf(k, v.why === "follow" ? t : Math.max(t, v.settle ?? t))); return !l ? stage.all() : stage.fit?.(l, v) ?? (list ? stage.union(l) : stage.all()) };
+    function goal(v, t) {
+      const b = target(v, t), A = stage.aspect(), cover = v.fill === "cover";
+      let W = cover ? Math.min(b.w, b.h * A) * .94 : Math.max(b.w, b.h * A) / v.fill;
+      const [ox, oy] = v.offset ?? [0, 0]; W *= 1 - drift * clamp(t - v.at, 0, 4);
+      return stage.limit({ x: b.x - ox * W, y: b.y + up * oy * W / A, z: b.z ?? 0, W, yaw: v.yaw ?? (stage.solid ? { close: 4, wide: -9, follow: -4, through: 0 }[v.why] : stage.tilt ? { close: -4, wide: 8, follow: 5, through: 0 }[v.why] : 0), pitch: v.pitch ?? (stage.tilt && v.why !== "through" ? 3 : 0), roll: v.roll ?? 0 }, v, v.why === "follow" ? t : Math.max(t, v.settle ?? t));
+    }
+    // 从一个画面走到另一个：远近按倍数走，平移跟着远近配合，要看的东西一直待在画面里；离得远就先退一点再过去
+    function blend(a, b, k) {
+      if (k <= 0) return a; if (k >= 1) return b;
+      const r = b.W / a.W, L = Math.log(r), far = Math.hypot(b.x - a.x, b.y - a.y) / Math.max(a.W, b.W), hop = Math.log(Math.max(1, far * .8)) * Math.sin(Math.PI * k) ** 2;
+      const w = Math.abs(L) < .02 ? k : (1 - r ** k) / (1 - r), m = { W: a.W * r ** k * Math.exp(hop), x: lerp(a.x, b.x, w), y: lerp(a.y, b.y, w), z: lerp(a.z, b.z, w) };
+      for (const n of ["yaw", "pitch", "roll"]) m[n] = lerp(a[n], b[n], k); return m;
+    }
+    function planned() {
+      if (plan) return plan; if (!views.length) { look("wide", "all", { fill: 1, at: 0 }); views[0].auto = true }
+      views.forEach((v, i) => { const p = views[i - 1]; if (!p) { v.at ??= 0; v.take = 0; v.settle = v.at; return }
+        const from = goal(p, v.at ?? p.at + p.hold), to = goal({ ...v, at: 1e9 }, v.at ?? p.at + p.hold + .8), far = Math.hypot(to.x - from.x, to.y - from.y) / Math.max(from.W, to.W) + Math.abs(Math.log(to.W / from.W)) * .75;
+        v.take ??= clamp(.46 + .3 * far, .5, 1.25); v.at ??= p.at + p.hold + v.take; v.take = Math.min(v.take, v.at - p.at); v.settle = v.at; v.far = far;
+        if (far > .5 && v.sound !== false) say("camera", v.at - v.take * .52, v, {}, swish) });
+      return plan = views;
+    }
+    function raw(t) {
+      const vs = planned(), from = i => i < vs.length ? i ? vs[i].at - vs[i].take : -1e9 : 1e9;
+      const pull = (m, i) => stage.pull ? stage.pull(m, from(i), from(i + 1), t) : m;
+      // 过渡走完时 blend 只取后一个镜头。每个平滑采样从最后一个已经到位的镜头算起。
+      let start = 0;
+      for (let i = 1; i < vs.length; i++) {
+        const a = from(i); if (t <= a) break;
+        if ((t - a) / vs[i].take >= 1) start = i;
+      }
+      let m = pull(goal(vs[start], t), start);
+      for (let i = start + 1; i < vs.length; i++) {
+        const a = from(i); if (t <= a) break;
+        m = pull(blend(m, goal(vs[i], t), cam((t - a) / vs[i].take)), i);
+      }
+      return m;
+    }
+    // 起步和停下的折角磨圆，镜头速度不会突跳
+    function view(t) {
+      if (stage.free) return stage.free(t);
+      const m = { x: 0, y: 0, z: 0, W: 0, yaw: 0, pitch: 0, roll: 0 }; let n = 0;
+      for (let j = -3; j <= 3; j++) { const q = Math.exp(-j * j / 4), v = raw(Math.max(0, t + j * blur)); n += q; for (const k in m) m[k] += q * (k === "W" ? Math.log(v.W) : v[k]) }
+      for (const k in m) m[k] /= n; m.W = Math.exp(m.W);
+      for (const k of kicks) { const q = t - k.at; if (q > 0 && q < .5) m.y += k.amp * m.W * Math.exp(-11 * q) * Math.sin(26 * q) * up }
+      return m;
+    }
+    const keys = () => new Set([...acts.map(a => a.key), ...custom.keys()]);
+    Object.assign(api, {
+      view, box: (spec, t) => stage.union(names(spec).map(k => boxOf(k, t))), shots: planned, acts, swing,
+      render(t, inner) { api.last = [t, inner]; if (stage.fresh?.()) replan(); planned(); if (!told) { told = true; const list = api.sounds().filter(s => s.at < (global.DURATION ?? Infinity)); if (list.length) OilKit.events?.register({ id: "shots-" + (shots.count = (shots.count ?? 0) + 1), kind: "style-move", subject: "shots", layer: "authored", tStart: list[0].at, tEnd: list.at(-1).at, attributes: { sounds: list } }) } const put = q => { for (const h of hooks) h(q); for (const k of keys()) stage.apply(k, poseOf(k, q)) }; return stage.frame(t, q => { put(q); return view(q) }, inner, put) },
+      // 音效单，直接写进 cues.json 的 events
+      sounds() { planned(); return [...sounds, ...swish].map(({ kind, ...s }, i) => ({ id: kind + "-" + (i + 1), ...s, ...(s.sample && !s.sample.includes("/") ? { align: "attack" } : {}) })).sort((a, b) => a.at - b.at) },
+      // 看片时自己报三件事：前后两镜没有东西接着、停太久没有新变化、主角不够大
+      review(end = global.DURATION) {
+        const out = [], vs = planned(), n = v => ({ close: "推近", wide: "拉远", follow: "跟着走", through: "穿过去" })[v.why];
+        const inside = (b, m) => { const H = m.W / stage.aspect(), w = Math.min(b.x + b.w / 2, m.x + m.W / 2) - Math.max(b.x - b.w / 2, m.x - m.W / 2), h = Math.min(b.y + b.h / 2, m.y + H / 2) - Math.max(b.y - b.h / 2, m.y - H / 2); return w > 0 && h > 0 ? w * h / (b.w * b.h) : 0 };
+        const pool = [...new Set([...keys(), ...vs.flatMap(v => v.keys ?? [])])];
+        for (let i = 1; i < vs.length; i++) { const a = vs[i].at - vs[i].take, b = vs[i].at, N = 12;
+          // 一路走过去，每一小段前后都要看得见同一样东西
+          const seen = [...Array(N + 1)].map((_, j) => { const t = lerp(a, b, j / N), m = view(t); return new Set(pool.filter(k => poseOf(k, t).o > .2 && inside(boxOf(k, t), m) > .25)) });
+          if (seen.some((s, j) => j && ![...s].some(k => seen[j - 1].has(k)))) out.push(`${a.toFixed(1)} 到 ${b.toFixed(1)} 秒${n(vs[i])}时，前后两个画面没有同一样东西，观众会断一下。留一样东西跟过去`) }
+        const events = global.__OIL_EVENTS__, others = (Array.isArray(events) ? events : events?.events ?? []).filter(e => e.subject !== "shots").flatMap(e => [e.tStart, e.tEnd]);
+        const busy = [...acts.flatMap(a => a.from === undefined ? [a.at] : [...Array(Math.ceil(a.at - a.from) + 1)].map((_, i) => Math.min(a.at, a.from + i))), ...others, ...vs.slice(1).flatMap(v => [v.at - v.take, v.at]), 0].filter(t => t <= end).sort((a, b) => a - b);
+        busy.forEach((t, i) => { const next = busy[i + 1]; if (next !== undefined && next - t > 2) out.push(`${t.toFixed(1)} 到 ${next.toFixed(1)} 秒画面没有新变化，让主角再变一次，或者剪短`) });
+        for (const v of vs) if (v.why === "close" && v.keys && typeof v.fill === "number" && v.fill < .4) out.push(`${v.at.toFixed(1)} 秒说要看清一处，主角只占画面 ${Math.round(v.fill * 100)}%，至少四成`);
+        out.push(...stage.review?.(vs, api) ?? []); return out;
+      },
+    });
+    OilKit.actor?.play({ stage, api, names, size, poseOf, boxOf, acts, custom, hooks, say, swing, touch: () => { order = null } });
+    stage.attach?.(api); (global.__oilFilm ??= []).push(api);
+    // 看片时要知道镜头动过没有：远近各是多少，左右走了几屏
+    global.__oilLens ??= () => { const end = Number(global.DURATION) || 0, list = []; for (let t = 0; t <= end; t += .1) list.push(view(t)); const w = Math.min(...list.map(v => v.W)), far = k => Math.max(...list.map(v => v[k])) - Math.min(...list.map(v => v[k])); return { views: list.map(v => 1 / v.W), pan: Math.hypot(far("x"), far("y")) / w, shots: [] } };
+    (global.__oilAsk ??= []).push(() => { try { return api.review() } catch (e) { return ["镜头检查没跑完：" + e.message] } });
+    return api;
+  }
+
+  // ── 平面：world 是一块普通页面，里面的元素照常用 CSS 摆好
+  shots.flat = (world, { bounds = false } = {}) => {
+    world = typeof world === "string" ? document.querySelector(world) : world;
+    if (!world) throw new Error("镜头工具找不到画布");
+    const rests = new Map(), base = new Map(), W = () => innerWidth, H = () => innerHeight, wide = () => world.offsetWidth ?? world.clientWidth, tall = () => world.offsetHeight ?? world.clientHeight, drawn = e => typeof SVGElement !== "undefined" && e instanceof SVGElement && !!e.ownerSVGElement;
+    world.style.transformOrigin = "0 0";
+    const quiet = f => { const w = world.style.transform, old = [...base].map(([e]) => [e, e.style.transform]); world.style.transform = "none"; for (const [e, b] of base) e.style.transform = b.svg ? b.own : b.transform; try { return f() } finally { world.style.transform = w; for (const [e, v] of old) e.style.transform = v } };
+    const measure = () => { const o = world.getBoundingClientRect(), z = o.width / wide() || 1; return e => { const b = e.getBoundingClientRect(); return { x: (b.x - o.x + b.width / 2) / z, y: (b.y - o.y + b.height / 2) / z, w: b.width / z, h: b.height / z } } };
+    // SVG 里的东西：位移按它自己的单位算，绕着自己转，原来写的 transform 照样算数
+    const svgBase = e => { const own = e.style.transform, box = quiet(() => { const c = getComputedStyle(e).transform, m = new DOMMatrix(c === "none" ? "" : c), b = e.getBBox(), k = e.parentNode.getScreenCTM?.(), z = (world.getBoundingClientRect().width / wide() || 1); return { m, b, unit: (k ? Math.hypot(k.a, k.b) : 1) / z || 1 } }); return { ...box, own, svg: true, transform: "", shadow: "", opacity: +getComputedStyle(e).opacity } };
+    const origin = h => h ? `${50 + 50 * h[0]}% ${50 + 50 * h[1]}%` : "50% 50%";
+    const f = {
+      solid: false, up: -1, aspect: () => W() / H(), span: () => H() * (f.unit ?? 1), all: () => ({ x: wide() / 2, y: tall() / 2, w: wide(), h: tall() }), world, quiet, measure,
+      items: s => s?.nodeType ? [s] : s?.el?.nodeType ? [s.el] : typeof s === "string" ? (s === "all" || world.matches(s) ? [world] : [...world.querySelectorAll(s)]) : Array.isArray(s) ? s.flatMap(f.items) : [], isPoint: d => !d.nodeType && !d.el && typeof d === "object" && !Array.isArray(d),
+      rest: e => { if (!rests.has(e)) { const b = quiet(() => measure()(e)); if (!b.w || !b.h) throw new Error(`镜头工具量不到「${e.id || e.className || e.localName}」的大小，它还没显示出来。先让页面画出第一帧，再写镜头和动作`); rests.set(e, b) } return rests.get(e) },
+      remeasure: () => rests.clear(),
+      parent: e => { const p = e.parentElement; return !p || p === world || !world.contains(p) ? null : p },
+      union: l => { const x0 = Math.min(...l.map(b => b.x - b.w / 2)), x1 = Math.max(...l.map(b => b.x + b.w / 2)), y0 = Math.min(...l.map(b => b.y - b.h / 2)), y1 = Math.max(...l.map(b => b.y + b.h / 2)); return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, z: 0 } },
+      limit: m => { if (!bounds) return m; const w = wide(), h = tall(), A = W() / H(); m.W = Math.min(m.W, w, h * A); const a = m.W / 2, b = a / A; m.x = clamp(m.x, a, w - a); m.y = clamp(m.y, b, h - b); return m },
+      apply(e, p) {
+        if (!base.has(e) && drawn(e)) base.set(e, svgBase(e));
+        if (!base.has(e)) { const c = getComputedStyle(e); base.set(e, { transform: e.style.transform, shadow: c.boxShadow === "none" ? "" : c.boxShadow, opacity: +c.opacity }) }
+        const b = base.get(e), st = e.style, r = f.rest(e), n = v => +v.toFixed(3), still = !p.x && !p.y && !p.z && !p.rx && !p.ry && !p.rz && p.s * p.sx === 1 && p.s * p.sy === 1;
+        st.visibility = p.o <= .004 ? "hidden" : ""; st.opacity = p.o * b.opacity >= .999 ? "" : n(p.o * b.opacity);
+        if (b.svg) {
+          const h = p.hinge ?? [0, 0], at = new DOMPoint(b.b.x + b.b.width * (.5 + h[0] / 2), b.b.y + b.b.height * (.5 + h[1] / 2)).matrixTransform(b.m), k = b.unit, m = b.m, z = Math.max(0, p.z) / k;
+          st.transformBox = "view-box"; st.transformOrigin = "0 0";
+          st.transform = still ? b.own : `translate(${n(at.x + p.x / k)}px,${n(at.y + p.y / k)}px) rotate(${n(p.rz)}deg) scale(${n(p.s * p.sx * Math.cos(p.ry / 57.2958))},${n(p.s * p.sy * Math.cos(p.rx / 57.2958))}) translate(${n(-at.x)}px,${n(-at.y)}px) matrix(${[m.a, m.b, m.c, m.d, m.e, m.f].map(v => +v.toFixed(5)).join(",")})`;
+          if (e.dataset.shadow !== "none") st.filter = z > .6 ? `drop-shadow(${n(z * .2)}px ${n(z * .45)}px ${n(z * .3)}px rgba(15,23,42,.2))` : "";
+          const c = p.clip?.some(Boolean) && p.clip; st.clipPath = c ? `inset(${c.map(v => n(v * 100) + "%").join(" ")}) fill-box` : ""; return;
+        }
+        // 转的时候近大远小，深度跟这样东西自己的大小走
+        st.transformOrigin = origin(p.hinge); const deep = p.rx || p.ry ? `perspective(${Math.round(2.6 * Math.max(r.w, r.h))}px) ` : "";
+        st.transform = still ? b.transform : `translate(${n(p.x)}px,${n(p.y)}px) ${deep}rotateX(${n(p.rx)}deg) rotateY(${n(p.ry)}deg) rotate(${n(p.rz)}deg) scale(${n(p.s * p.sx)},${n(p.s * p.sy)}) ${b.transform}`;
+        // 主灯在左上。贴着时影子小而实，抬起来又大又软
+        const z = Math.max(0, p.z) / (p.s || 1); if (e.localName === "svg") { st.filter = z > .6 && e.dataset.shadow !== "none" ? `drop-shadow(${n(z * .2)}px ${n(z * .45)}px ${n(z * .3)}px rgba(15,23,42,.22))` : "" } else st.boxShadow = z > .6 && e.dataset.shadow !== "none" ? [b.shadow, `${n(z * .22)}px ${n(z * .5)}px ${n(z * .9)}px rgba(15,23,42,${n(.2 * clamp(z / 30))})`].filter(Boolean).join(",") : b.shadow;
+        const c = p.clip?.some(Boolean) && p.clip; st.clipPath = c ? `inset(${c.map(v => n(v * 100) + "%").join(" ")})` : "";
+      },
+      frame(t, pose, inner) { world.style.transform = "none"; const v = pose(t), z = W() / v.W, wait = inner?.(t); world.style.transform = `translate(${(W() / 2 - v.x * z).toFixed(2)}px,${(H() / 2 - v.y * z).toFixed(2)}px) scale(${z.toFixed(5)})${v.roll ? ` rotate(${v.roll}deg)` : ""}`; return wait?.then ? wait.then(() => v) : v },
+      // 关键的字：到位以后够不够大，有没有被别的东西压住
+      review(vs, api) { const out = [], was = api.last;
+        for (const v of vs) { const t = v.at + Math.min(.5, v.hold / 2), m = api.view(t); for (const e of (v.keys ?? []).flatMap(k => [k, ...k.querySelectorAll("[data-key]")]).filter(e => e.matches("[data-key]"))) {
+          const px = parseFloat(getComputedStyle(e).fontSize) * W() / m.W / Math.min(W() / 1920, H() / 1080), say = e.textContent.trim().slice(0, 10); if (px < 34) out.push(`${t.toFixed(1)} 秒「${say}」在画面上只有 ${Math.round(px)} 像素高，手机上看不清，推近一点或放大`);
+          api.render(t); const b = e.getBoundingClientRect(), hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); if (hit && b.width && !e.contains(hit) && !hit.contains(e)) out.push(`${t.toFixed(1)} 秒「${say}」被别的东西挡住了`) } } if (was) api.render(...was); return out },
+    };
+    return f;
+  };
+
+  // ── 风格自己的舞台：S.sheet、S.desktop、S.device 这些返回的东西。里面的东西由风格的动作带着走，镜头要问它此刻在哪
+  shots.host = (D, { bounds } = {}) => {
+    const turn = D.el.style.transformOrigin, f = shots.flat(D.el, { bounds: bounds ?? !D.drive }), seen = new Map(), STEP = 1 / 30, play = t => { const w = D.el.style.transform; if (!D.drive) D.el.style.transform = "none"; try { return (D.play ?? D.render)(t) } finally { D.el.style.transform = w } }, rest = f.rest, items = f.items, frame = f.frame, limit = f.limit, apply = f.apply; if (D.drive) D.el.style.transformOrigin = turn;
+    let asking = false, ready = false, begun = false, room = null, memo = new Map(), held = new Map();
+    const calm = () => document.readyState === "complete" && document.fonts.status === "loaded" && [...document.images].every(i => i.complete), probe = (e, t) => { asking = true; try { play(t); return f.quiet(() => f.measure()(e)) } finally { asking = false } };
+    // 开头还没露面的，往后找它第一次有大小的时候
+    const first = e => { let b; for (let t = 0; t < (Number(global.DURATION) || 20); t += .2) { b = probe(e, t); if (b.w && b.h) return b } return b };
+    const end = () => Number(global.DURATION) || 20, slot = (e, i) => { let l = seen.get(e); if (!l) seen.set(e, l = new Map());
+      if (!l.has(i)) if (D.drive) for (let k = 0; k <= Math.ceil(end() / STEP) + 1; k++) l.set(k, probe(e, k * STEP)); else l.set(i, probe(e, i * STEP));
+      let b = l.get(i) ?? l.get(l.size - 1); if (!b.w || !b.h) b = first(e); return b };
+    return Object.assign(f, {
+      thick: e => !!D.thick?.has(e), apply: (e, p) => D.thick?.has(e) ? D.thick.set(e, p) : apply(e, p),
+      whole: 1, tilt: !!D.tilt, span: () => D.height ?? D.H ?? innerHeight,
+      items: s => { if (typeof s === "string") { const own = D.windows?.get?.(s)?.el ?? D.rows?.get?.(s)?.b; if (own) return [own] } return Array.isArray(s) ? s.flatMap(f.items) : items(s) },
+      rest: e => { if (D.thick?.has(e)) { const b = OilKit.acting.within(D.el)(e); return { x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h } } if (!begun) { begun = true; asking = true; try { play(0) } catch { /* 舞台上还没东西 */ } finally { asking = false } } const b = f.quiet(() => f.measure()(e)); if (!b.w || !b.h) { const late = first(e); if (late?.w && late.h) { held.set(e, late); return late } } return held.get(e) ?? (b.w && b.h ? (held.set(e, b), b) : rest(e)) },
+      where: (e, t) => { if (e === D.el) return f.all(); const q = Math.min(Math.max(0, t), end()) / STEP, i = Math.floor(q + 1e-6), k = q - i, a = slot(e, i); if (k < 1e-3) return a; const b = slot(e, i + 1); return { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), w: lerp(a.w, b.w, k), h: lerp(a.h, b.h, k) } },
+      // 字幕和人像占着的地方让出来
+      limit: (m, v, t) => { if (D.thick && v?.pitch) m = D.thick.frame(m, v, (v.keys ?? [D.el]).map(k => [k, D.film.box(k, t)]), t); if (D.clearing && v?.fill !== "cover") { room ??= D.clearing(); const w = room[2] - room[0], h = room[3] - room[1]; if (w < .999 || h < .999) { m.W /= Math.min(w, h); m.x -= ((room[0] + room[2]) / 2 - .5) * m.W; m.y -= ((room[1] + room[3]) / 2 - .5) * m.W / f.aspect() } } return limit(m, v) },
+      fresh: () => { if (asking) return false; const again = D.thick?.plan(); if (ready && !again) return false; ready = calm(); held.clear(); seen.clear(); memo.clear(); room = null; begun = false; return true },
+      pull: D.pull && ((m, a, b, t) => D.pull(m, a, b, t)),
+      attach: api => (D.film = api, D.drive)?.(t => { if (asking) return null; if (!memo.has(t)) { if (memo.size > 4000) memo.clear(); memo.set(t, api.view(t)) } return memo.get(t) }),
+      frame: (t, pose, inner, put) => { D.thick?.use(put); if (!D.drive) return frame(t, pose, q => { const a = D.render(q), b = inner?.(q); return a?.then ? a : b }); const v = pose(t), a = D.render(t), b = inner?.(t); return a?.then ? a.then(() => v) : b?.then ? b.then(() => v) : v },
+    });
+  };
+  // 给什么都能接：选择器、元素、风格的舞台、立体场景。什么都不给就自己找
+  shots.stage = (s, o = {}) => {
+    if (s?.frame && s.rest) return s;
+    if (s?.el?.nodeType && typeof s.render === "function") return shots.host(s, o);
+    if (s === undefined && !(s = document.querySelector("#world"))) {
+      s = document.createElement("div"); s.id = "world"; s.style.cssText = "position:absolute;left:0;top:0;width:100vw;height:100vh";
+      s.append(...[...document.body.childNodes].filter(n => !(n.nodeType === 1 && (/^(script|style|link|template)$/.test(n.localName) || n.matches("[data-oil-overlay],[data-talk],[data-role=subtitle]"))))); document.body.prepend(s);
+    }
+    const e = typeof s === "string" ? document.querySelector(s) : s; if (!e?.nodeType) throw new Error(`镜头工具找不到画布 ${s}。写 OilKit.shots("#world")，或者把风格给的舞台交给它`);
+    // 画布正好一屏，镜头就不照到边外面
+    const w = e.offsetWidth ?? e.clientWidth, h = e.offsetHeight ?? e.clientHeight; return shots.flat(e, { bounds: o.bounds ?? (w <= innerWidth * 1.02 && h <= innerHeight * 1.02) });
+  };
+  OilKit.shots = shots;
+  // 立体场景用到才载入
+  OilKit.depth = async (paper, o) => (await import("/__kit__/depth.js")).depth(paper, o);
+  OilKit.real = async o => { const m = await import("/__kit__/real.js"); return Object.assign(await m.real(o), { pen: m.pen, material: m.material, slab: m.slab, sketch: m.sketch, texture: m.texture }) };
+})(window);

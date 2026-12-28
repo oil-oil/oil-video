@@ -656,21 +656,21 @@
       const cues = [];
       for (const tr of transitions) {
         if(tr.type==="tileSweep"){
-          const at=Number(Math.max(0,tr.at-.12).toFixed(3));
+          const at=Number(Math.max(0,tr.at).toFixed(3));
           if(tr.audio!==false&&nodeById.get(tr.from)?.node&&nodeById.get(tr.to)?.node&&
-             at+.24<=Math.max(...resolved.map(s=>s.end))+1e-9)
-            cues.push({id:tr.id??"tile-"+tr.from+"-"+tr.to+"-"+tr.at,type:"silk-shift",at,db:-12,dur:.24});
+             at+.12<=Math.max(...resolved.map(s=>s.end))+1e-9)
+            cues.push({id:tr.id??"tile-"+tr.from+"-"+tr.to+"-"+tr.at,sample:"silk-swipe",align:"attack",at,db:-12});
         } else if (tr.type === "whipPan") {
-          cues.push({ at: Number(Math.max(0, tr.at - (tr.dur ?? 0.32) * 0.42).toFixed(3)), type: "whip", db: -4 });
-          cues.push({ at: Number((tr.at + (tr.dur ?? 0.32) * 0.25).toFixed(3)), type: "lock", db: -6 });
+          cues.push({ at: Number(Math.max(0, tr.at).toFixed(3)), sample: "push-fast", align: "attack", db: -6 });
+          cues.push({ at: Number((tr.at + (tr.dur ?? 0.32) * 0.25).toFixed(3)), sample: "magnet-snap", align: "attack", db: -6 });
         } else if (tr.type === "portalPush" || tr.type === "matchMorph") {
           // Center one soft shift on the fastest frame, where the eye hears the move.
           const [from, to] = transitionWindow(tr), peak = from + (to - from) * contact.peakOf(tr.type === "portalPush" ? pushCurve : ease.openUp);
-          cues.push({ at: Number(Math.max(0, peak - 0.12).toFixed(3)), type: "silk-shift", db: -12, dur: 0.24 });
+          cues.push({ at: Number(Math.max(0, peak).toFixed(3)), sample: "silk-zoom", align: "attack", db: -12 });
         } else if (tr.type === "slidePush" || tr.type === "coupledPush" || tr.type === "irisReveal") {
-          cues.push({ at: Number(Math.max(0, tr.at - (tr.dur ?? ({slidePush:.36,coupledPush:.38,irisReveal:.44})[tr.type]) * 0.35).toFixed(3)), type: "glide", db: -6 });
+          cues.push({ at: Number(Math.max(0, tr.at).toFixed(3)), sample: "silk-pan", align: "attack", db: -9 });
         } else if (tr.type === "focalRelay") {
-          cues.push({ at: Number(tr.at.toFixed(3)), type: "lock", db: -6 });
+          cues.push({ at: Number(tr.at.toFixed(3)), sample: "magnet-snap", align: "attack", db: -6 });
         } else {
           cues.push({ at: Number(tr.at.toFixed(3)), type: "shutter", db: -4 });
         }

@@ -2,6 +2,8 @@
 OilStyle.define({
   id:"ios-mobile",
   signature:"pull",
+  // 新工程从这几样起步，见 node kit/oil.mjs new --style
+  start:{open:'S.device(document.body, {time:"9:41"})',into:"D.el"},
   defaults:{"canvas.createOSCursor":{variant:"ipados-dot"},"titles.create":{mode:"rise"}},
   shared(K){
     const {clamp,lerp}=K,INK="#0f1115",SOFT="#7b8190";
@@ -119,7 +121,7 @@ OilStyle.define({
         const s=spring(t-end,release==="go"?12:13,release==="go"?.9:.6);return release==="go"?lerp(far,1,s):far*(1-s)};
       D.touch(at,release==="hold"?1e6:end,t=>{const v=k(Math.min(t,end-1e-4));return [lerp(p[0],q[0],v),lerp(p[1],q[1],v)]});
       D.frames.push(t=>apply(k(t),t));
-      return {k,clock:{start:at,peak:end,settle:release==="hold"?end:end+.6},sounds:[{at:at+.05,type:"soft-glide",db:-24},...(release==="hold"?[]:[{at:end+.1,type:release==="go"?"card-lift":"card-drop",db:-19}])]};
+      return {k,clock:{start:at,peak:end,settle:release==="hold"?end:end+.6},sounds:[{at:at+dur*.5,sample:"silk-pan",db:-24},...(release==="hold"?[]:[{at:end+.1,...(release==="go"?{type:"card-lift"}:{sample:"card-land"}),db:-19}])]};
     },
     // 招牌：手指从边上拽住这一页，画面黏着指头走，后面那层露出来。松手，要么弹回来，要么收走。
     pull({clamp,lerp,tug,settle},D,id,{at,edge="left",far=.42,release="stay",dur=.62,hold=.16,to}){
@@ -129,46 +131,46 @@ OilStyle.define({
       // The page shrinks around the very spot the finger holds.
       const shape=t=>{const [x,y]=hand(t),k=tug((t-at)/dur)*go,s=edge==="bottom"?clamp((y/H-.075*Math.min(1,k*3))/(start[1]/H),.2,1):1-k*.62,gx=start[0]/W,gy=start[1]/H;return {x:x-W*s*gx,y:y-H*s*gy,w:W*s,h:H*s}};
       p.moves.push({kind:"pull",at,end,release,shape,to});p.moves.sort((a,b)=>a.at-b.at);D.touch(at,end,hand);
-      return {clock:{start:at,peak:end,settle:end+.6},sounds:[{at:at+.05,type:"soft-glide",db:-24},{at:end+(release==="stay"?.12:.2),type:release==="stay"?"card-drop":"card-lift",db:-19}]};
+      return {clock:{start:at,peak:end,settle:end+.6},sounds:[{at:at+dur*.5,sample:"silk-pan",db:-24},{at:end+(release==="stay"?.12:.2),...(release==="stay"?{sample:"card-land"}:{type:"card-lift"}),db:-19}]};
     },
     // 点一下小图，它自己长成整页。
     openPage({ramp,css},D,id,{at,from=D.cards?.get(id)?.el}){
       const p=D.pages.get(id);if(!p)throw Error("没有这一页 "+id);p.moves.push({kind:"open",at:at+.07,from});p.moves.sort((a,b)=>a.at-b.at);
       const mid=()=>{const b=D.at(from,at);return [b.x+b.w*.56,b.y+b.h*.56]};D.touch(at-.02,at+.07,mid);
       if(from instanceof Element)D.frames.push(t=>{if(t>=at-.05&&t<at+.07)from.style.scale=String(1-.04*ramp(t,at-.05,.10));else if(t<at+.2)from.style.scale=""});
-      return {clock:{start:at,peak:at+.2,settle:at+.65},sounds:[{at,type:"pointer-click",db:-18},{at:at+.14,type:"soft-glide",db:-23}]};
+      return {clock:{start:at,peak:at+.2,settle:at+.65},sounds:[{at,type:"pointer-click",db:-18},{at:at+.2,sample:"silk-pan",db:-23}]};
     },
     // 手指一拨，页面顺着惯性滑过去。小视频里就是翻到下一条。
     flick({clamp,lerp},D,{at,to,on=D.scrolls.keys().next().value,x=.62}){
       const s=D.scrolls.get(on),{W,H,u}=D;if(!s)throw Error("没有能滑的 "+on);const paged=on!=="home",goal=paged?to*H:Math.min(s.max(),to instanceof Element?Math.max(0,to.offsetTop-H*.2):typeof to==="string"?Math.max(0,D.cards.get(to).el.offsetTop+D.cards.get(to).el.offsetParent.offsetTop-H*.24):to),y0=D.scrollAt(s,at),d=goal-y0,drag=.22,part=clamp(Math.min(.46,H*.34/Math.max(1,Math.abs(d))),.1,.46);
       s.moves.push({a:at,b:at+drag,to:goal,part,slow:2*part/drag/(1-part),bump:0});s.moves.sort((a,b)=>a.a-b.a);const y=d>0?.72:.36;D.touch(at,at+drag,t=>{const k=clamp((t-at)/drag);return [W*x,H*y-d*part*k*k]});
-      return {clock:{start:at,peak:at+drag,settle:at+.7},sounds:[{at:at+.1,type:"soft-glide",db:-23}]};
+      return {clock:{start:at,peak:at+drag,settle:at+.7},sounds:[{at:at+drag,sample:"silk-pan",db:-23}]};
     },
     // 两个手指撑开照片，凑近看一处。松手可以弹回原样。
     pinch({clamp,lerp,spring,tug,css},D,{at,on,x=.5,y=.5,zoom=3,dur=.7,until}){
       const c=typeof on==="string"?D.cards.get(on).pic:on,inner=c.firstElementChild;const w=()=>c.offsetWidth,h=()=>c.offsetHeight,rest=until??1e9,end=at+dur,u=D.u;css(inner,{transformOrigin:"0 0"});
       D.frames.push(t=>{const k=t<end?tug((t-at)/dur):1-(t>=rest?spring(t-rest,12,.8):0),s=1+(zoom-1)*Math.max(0,k),W=w(),H=h(),m=clamp(k),px=lerp(x*W,W*.5,m),py=lerp(y*H,H*.5,m),X=clamp(px-x*W*s,W-W*s,0),Y=clamp(py-y*H*s,H-H*s,0);inner.style.transform=t<at?"":`translate3d(${X}px,${Y}px,0) scale(${s})`});
       const mid=t=>{const b=D.at(c,at),m=tug((t-at)/dur);return [b.x+lerp(x*b.w,b.w*.5,m),b.y+lerp(y*b.h,b.h*.5,m)]};for(const q of [-1,1])D.touch(at,end+.12,t=>{const [a,b]=mid(t),r=lerp(58,245,tug((t-at)/dur))*u;return [a+q*r*.80,b-q*r*.60]});
-      return {clock:{start:at,peak:at+dur*.5,settle:end},sounds:[{at:at+.05,type:"soft-glide",db:-23}]};
+      return {clock:{start:at,peak:at+dur*.5,settle:end},sounds:[{at:at+dur*.5,sample:"silk-pan",db:-23}]};
     },
     // 拽着把手把纸拉到 half / full，或推下去 close。
     dragSheet({clamp,lerp},D,id,{at,to="half",dur=.4}){
       const s=D.sheets?.get(id);if(!s)throw Error("没有这张纸 "+id);const y0=()=>s.y(at),part=.62,b=at+dur;s.moves.push({a:at,b,to,part});s.moves.sort((a,b)=>a.a-b.a);let from=null;
       D.touch(at,b,t=>{from??=Math.min(y0(),D.H-46*D.u);const d=(s.stop[to]-from)*part*clamp((t-at)/dur);return [s.left+s.w*.5,from+34*D.u+d]});
-      return {clock:{start:at,peak:b,settle:b+.4},sounds:[{at:b,type:to==="close"?"card-lift":"card-drop",db:-20}]};
+      return {clock:{start:at,peak:b,settle:b+.4},sounds:[{at:b,...(to==="close"?{type:"card-lift",db:-20}:{sample:"card-land",db:-14})}]};
     },
     // 把一行往右划。划过一半松手就算做完，不够就弹回来。
     swipeRow({clamp,lerp},D,{at,sheet="sheet",row,done=true,dur=.42}){
       const s=D.sheets.get(sheet),r=s.rows.get(row);if(!r)throw Error("没有这一行 "+row);const far=done?.62:.30,b=at+dur;r.moves.push({a:at,b,far,keep:done});
       D.touch(at,b,t=>{const q=1-(1-clamp((t-at)/dur))**2;return [s.left+s.w*(.14+far*q),s.y(t)+r.el.offsetTop+r.el.offsetHeight*.52]});
-      return {clock:{start:at,peak:b,settle:b+.35,done:b+.1},sounds:[{at:b,type:done?"ui-pop":"card-drop",db:-19}]};
+      return {clock:{start:at,peak:b,settle:b+.35,done:b+.1},sounds:[{at:b,sample:done?"bubble-pop":"card-land",db:-13}]};
     },
     // 顶上掉下来一条通知。结论也可以这么说。
     notice({make,css,spring,ramp},D,{at,title,text="",icon="",until=1e9,tone="light"}){
       const {u,W,V}=D,w=V?W-56*u:1080*u,b=make(D.el,{position:"absolute",left:(W-w)/2+"px",top:(V?112:60)*u+"px",width:w+"px",borderRadius:(V?58:50)*u+"px",padding:`${(V?40:32)*u}px ${44*u}px`,display:"none",alignItems:"center",gap:34*u+"px",background:"rgba(255,255,255,.94)",color:"#0f1115",boxShadow:`0 ${26*u}px ${90*u}px rgba(14,18,30,.30)`,zIndex:80});
       if(icon){const i=make(b,{width:132*u+"px",height:132*u+"px",borderRadius:34*u+"px",overflow:"hidden",flex:"none"});i.innerHTML=icon;const s=i.firstElementChild;if(s)css(s,{width:"100%",height:"100%",display:"block"})}const c=make(b,{});make(c,{fontSize:(V?74:70)*u+"px",fontWeight:800,letterSpacing:"-.035em",lineHeight:1.15}).textContent=title;if(text)make(c,{fontSize:(V?50:46)*u+"px",fontWeight:600,marginTop:8*u+"px",color:"#4b5160"}).textContent=text;
       D.frames.push(t=>{const k=spring(t-at,13,.7),o=spring(t-until,14,.95);css(b,{display:t<at||o>.99?"none":"flex",transform:`translate3d(0,${-(1-k+o)*(b.offsetHeight+160*u)}px,0) scale(${.92+.08*Math.min(1,k)})`})});
-      return {el:b,clock:{start:at,peak:at+.14,settle:at+.55},sounds:[{at:at+.05,type:"ui-pop",db:-17}]};
+      return {el:b,clock:{start:at,peak:at+.14,settle:at+.55},sounds:[{at:at+.14,sample:"bubble-pop",db:-11}]};
     }
   }
 });

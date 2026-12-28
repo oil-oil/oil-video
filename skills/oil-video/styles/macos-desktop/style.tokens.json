@@ -147,9 +147,9 @@
       "value": [
         "ctrl-key",
         "enter-key",
-        "ui-pop",
-        "silk-shift",
-        "card-drop"
+        "bubble-pop",
+        "silk-swipe",
+        "card-land"
       ],
       "strength": "confirmed",
       "when": "foley"
