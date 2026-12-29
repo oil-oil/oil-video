@@ -26,7 +26,7 @@ import { createReadStream } from "node:fs";
 import { resolve, dirname, extname, join, sep } from "node:path";
 import {execFileSync} from "./run.cjs";
 import { parseArgs } from "node:util";
-import { cpus, tmpdir } from "node:os";
+import {jobLimit,workerCount,laneFailure,verifyStream} from "./render-jobs.mjs";
 
 const RATIOS = {
   "16:9": [1920, 1080],
@@ -49,7 +49,8 @@ const { values: opts, positionals: [dir] } = parseArgs({
     draft: { type: "boolean" },
     serve: { type: "boolean" },
     port: { type: "string", default: "4173" },
-    workers: { type: "string" },
+    workers: { type: "string" },jobs:{type:"string"},
+    "no-canvas-reuse":{type:"boolean"},
     "range-frames":{type:"string"}, "global-frame-offset":{type:"string"},
     range: { type: "string" },
     slow: { type: "string", default: "1" },
@@ -87,7 +88,8 @@ if (opts.help) {
     "  --width/--height   Custom even pixel dimensions\n" +
     "  --fps <n>          Frame rate, e.g. 30000/1001 (default: 60)\n" +
     "  --crf <n>          libx264 CRF quality (default: 17 export, 24 draft; use 20 for grainy canvas)\n" +
-    "  --workers <n>      Parallel browser workers (1..8)\n" +
+    "  --jobs <n>         Maximum parallel browsers (1..8, --workers is an alias)\n" +
+    "  --no-canvas-reuse  Capture every declared static canvas frame\n" +
     "  --inspect <json>   Internal preview request (see node kit/oil.mjs preview --help)\n" +
     "  --smoke           Probe scene boundaries and runtime errors without encoding\n" +
     "  --range-frames start:end   Export [start,end) frames, --global-frame-offset n adds to globalFrame\n" +
@@ -113,6 +115,7 @@ if (opts.help) {
   process.exit(0);
 }
 
+const requested=workerCount(opts);
 const diagnoseOnly=opts.profile&&!opts.export&&!opts.draft&&!opts.serve&&!opts.inspect&&!opts.smoke&&!opts.sheet&&opts.still==null;
 if(diagnoseOnly&&opts.out)throw Error("Use --export --profile to save an output file");
 if(diagnoseOnly)opts.export=true;
@@ -349,7 +352,7 @@ const port = server.address().port;
 const pageUrl = `http://127.0.0.1:${port}/${opts.entry}`;
 
 const errors = [];
-let cache;
+let cache,reusedCanvasFrames=0;
 const t0 = performance.now();
 
 async function openPreparedBrowser({ dsf = 1, probeWebgl = false, errors:issues=errors, reference=false } = {}) {
@@ -400,6 +403,8 @@ async function openPreparedBrowser({ dsf = 1, probeWebgl = false, errors:issues=
     const snapAt=frameCapture(b,duration,{meta,scale,
       canvasFrame:readCanvas?await canvas.prepare(b,new URL(pageUrl).origin):null,
       allowSingle:!!(opts.export||isDraft)&&!opts["double-raf"],
+      staticCanvas:!!opts.export&&!reference&&!opts["no-canvas-reuse"]&&!opts["png-pipe"]&&!opts["double-raf"]&&issues===errors,
+      onReuse:()=>reusedCanvasFrames++,
       recordFrame:(index,metrics)=>cache.record(index,metrics)});
 
     return { browser: b, duration, webglRenderer, snapAt,preload };
@@ -409,11 +414,28 @@ async function openPreparedBrowser({ dsf = 1, probeWebgl = false, errors:issues=
   }
 }
 
-const profileClock={t0,flushMs:[]};
+let profileClock;
 let muxMs=0;
 const renderRangeToFile=options=>encodeFrames({...options,
   fpsNum,fpsDen,meta,range,first,SLOW,isDraft,CRF,host,cache,profile:profileClock});
 
+let fallback;
+try{
+  for(;;){
+    try{await render();break}
+    catch(error){
+      if(!error.retrySingle||fallback||errors.length)throw error;
+      fallback=error.message.slice(0,240);
+      console.error("并行渲染失败，关闭各路后从头单路重试。"+fallback);
+      cache=null;
+      reusedCanvasFrames=muxMs=0;
+    }
+  }
+}finally{server.close()}
+
+async function render(){
+profileClock={t0,flushMs:[]};
+let parallel=false;
 const tx=transaction();
 const openBrowsers = [];
 try {
@@ -525,12 +547,11 @@ try {
     const outH = isDraft ? Math.max(2, Math.round(H / 4) * 2) : H*scale;
     const audioAbs = opts.audio && SLOW === 1 ? resolve(opts.audio) : null;
 
-    const autoWorkers = totalFrames >= 120 ? Math.min(4, Math.max(1, Math.floor(cpus().length / 2))) : 1;
-    const reqWorkers = opts.workers != null ? Number(opts.workers) : autoWorkers;
+    const reqWorkers=fallback?1:jobLimit(Number(requested??(totalFrames>=120?4:1)),Math.max(W*H*dsf*dsf,outW*outH));
     const cursorEdges=opts["cursor-edges"]?{}:undefined;
     cache=cacheable&&(reuse||duration>=4)?planParts(root,inputs,{entry:opts.entry,duration,totalFrames,fps:FPS,fpsNum,fpsDen,offset,host,edges:!!cursorEdges,
       W,H,dsf,outW,outH,crf:CRF,usePngPipe,draft:isDraft,workers:reqWorkers,doubleRaf:!!opts["double-raf"],offlineFlat,chrome:await primary.browser.call("Browser.getVersion")},opts.changed,opts.fresh):null;
-    const workerLimit=Math.max(1,Math.min(8,Number.isFinite(reqWorkers)?Math.floor(reqWorkers):1,Math.floor(totalFrames/30)||1));
+    const workerLimit=Math.min(reqWorkers,Math.max(1,Math.floor(totalFrames/30)));
     const bind=prep=>prep.browser.evaluate("window.__oilFiles="+JSON.stringify(cache.files)+";window.__oilChangedMedia="+JSON.stringify(cache.changedMedia)+";true");
     if(cache)await bind(primary);
     // Keep the original worker/encoding boundaries on unsupported pages.
@@ -558,6 +579,7 @@ try {
     const lanes=cache?Math.min(workerLimit,cache.parts.length):workerLimit;
     const jobs=Array.from({length:lanes},(_,i)=>i).filter(i=>!cache||cache.parts.some((p,k)=>k%lanes===i&&!p.path));
     const numWorkers=Math.max(1,jobs.length);
+    parallel=numWorkers>1;
 
     if(cursorEdges&&cache)Object.assign(cursorEdges,cache.edges);
     let doneFrames = cache?.summary.reusedFrames??0;
@@ -642,8 +664,12 @@ try {
         // Use integer frame boundaries. MP4 segment durations are rounded
         // to milliseconds and would otherwise accumulate a PTS offset.
         await writeFile(listFile,parts.map(({path:p,start,end})=>{
-          const n=end-start;
-          return "file "+"'"+p.replaceAll("'","'\\''")+"'"+"\nduration "+(n*fpsDen/fpsNum).toFixed(9);
+          if(/[\n\r]/.test(p))throw Error("Invalid segment path");
+          if(process.platform==="win32")p=p.replaceAll("\\","/");
+          // Round absolute endpoints, not each segment's length. The concat
+          // demuxer adds durations in microseconds, even for rational rates.
+          const micros=i=>Math.round(i*fpsDen/fpsNum*1e6);
+          return "file "+"'"+p.replaceAll("'","'\\''")+"'"+"\nduration "+((micros(end)-micros(start))/1e6).toFixed(6);
         }).join("\n")+"\n");
         const muxArgs = ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", listFile];
         if (audioAbs) {
@@ -668,8 +694,12 @@ try {
 
     await Promise.all(openBrowsers.map(browser=>browser.flushNetwork()));
     if(errors.length)throw Error(errors.join("\n"));
-    const decoded=Number(execFileSync("ffprobe",["-v","error","-select_streams","v:0","-show_entries","stream=nb_frames","-of","csv=p=0",outPath]));
-    if(decoded!==totalFrames)throw Error("Incomplete render "+decoded+"/"+totalFrames);
+    if(parallel||cache)verifyStream(outPath,totalFrames,fpsNum,fpsDen);
+    else{
+      const decoded=Number(execFileSync("ffprobe",["-v","error","-select_streams","v:0","-show_entries","stream=nb_frames","-of","csv=p=0",outPath]));
+      if(decoded!==totalFrames)throw Error("Incomplete render "+decoded+"/"+totalFrames);
+    }
+    parallel=false;
     checkHost(host);
     const upscaled=scale===2?await resolutionWarnings(openBrowsers,inputs,root,host):[];
     for(const r of upscaled)console.error("素材可能放大 "+r.file+" "+r.selector+" "+r.at+" 秒，原图 "+r.source.join("×")+"，显示框 "+r.box.join("×")+"，约 "+r.scale+" 倍");
@@ -716,7 +746,8 @@ try {
       height: outH,
       viewport: `${W}x${H}`,
       dsf,
-      workers: numWorkers,
+      workers: numWorkers,reusedCanvasFrames,
+      ...(fallback?{fallback}:{}),
       ...(primary.preload?.files?{preload:primary.preload}:{}),
       ...(cache?{segments:cache.summary}:{}),
       ...(host?{host:{box:host.box,sha256:host.sha256,maskSha256:host.maskSha256}}:{}),
@@ -738,8 +769,11 @@ try {
   }
   if(!opts.export&&!isDraft)await primary.browser.flushNetwork();
   if (errors.length > 0) { process.exitCode = 1; if(opts.inspect)console.error([...new Set(errors)].join("\n")); }
+} catch(error){
+  if(parallel&&laneFailure(error))error.retrySingle=true;
+  throw error;
 } finally {
   tx.close();
   await Promise.all(openBrowsers.map((b) => b.close().catch(() => {})));
-  server.close();
+}
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // One entry for watching a film: find doubtful moments, show source frames,
 // say what they look like, and prove a repair against the previous version.
+import {workerCount} from "./render-jobs.mjs";
 import {spawn,execFile,execFileSync} from "./run.cjs";
 import {existsSync,readFileSync,writeFileSync,mkdirSync,copyFileSync,renameSync,rmSync,statSync} from "node:fs";
 import {basename,dirname,extname,join,resolve} from "node:path";
@@ -35,7 +36,7 @@ node kit/oil.mjs look <工程目录> --contacts    单查光标与字幕重叠�
   --fps 30          工程帧率，默认沿用上次帧率或 60
   --vo a.wav        原声，和 cues.json 一起混进小样
   --entry a.html    工程入口
-  --workers 1       同时开几个浏览器，电脑卡就写 1
+  --jobs 1          同时开几个浏览器，电脑卡就写 1，兼容 --workers
   --fresh           整条重画，不沿用上次留下的片段
   --labels 甲,乙     对比片上的名字，例如 参考,复刻
   --max 8           最多出几张图
@@ -468,13 +469,13 @@ async function current(proj,opts,dir){
 
 async function main(){
   const {values:o,positionals:p}=parseArgs({allowPositionals:true,options:{help:{type:"boolean",short:"h"},range:{type:"string"},at:{type:"string"},ratio:{type:"string"},vo:{type:"string"},style:{type:"string"},
-    contacts:{type:"boolean"},fps:{type:"string"},workers:{type:"string"},seams:{type:"boolean"},cursor:{type:"string"},entry:{type:"string",default:"index.html"},max:{type:"string",default:"8"},out:{type:"string"},json:{type:"boolean"},fresh:{type:"boolean"},name:{type:"string"},labels:{type:"string",default:"改前,改后"}}});
+    contacts:{type:"boolean"},fps:{type:"string"},workers:{type:"string"},jobs:{type:"string"},seams:{type:"boolean"},cursor:{type:"string"},entry:{type:"string",default:"index.html"},max:{type:"string",default:"8"},out:{type:"string"},json:{type:"boolean"},fresh:{type:"boolean"},name:{type:"string"},labels:{type:"string",default:"改前,改后"}}});
   if(o.help||!p.length){console.log(USAGE);process.exitCode=p.length||o.help?0:1;return}
   const isFilm=f=>/\.(mp4|mov|m4v|webm)$/i.test(f);
   for(const f of p)if(!existsSync(f))throw Error("找不到 "+f);
   if(!(Number(o.max)>=1))throw Error("--max 至少为 1");
   const [x,y]=p.map(f=>resolve(f));
-  if(o.workers!==undefined&&!/^[1-8]$/.test(o.workers))throw Error("--workers 写 1 到 8");
+  o.workers=workerCount(o);
   lanes=Math.min(await checkLanes(),Number(o.workers??8));
   if(o.contacts){
     if(isFilm(x)||y)throw Error("--contacts 需要一个工程目录");

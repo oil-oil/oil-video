@@ -1,4 +1,5 @@
 // Render chapters sequentially, then copy H.264 packets and encode one audio stream.
+import {workerCount} from "./render-jobs.mjs";
 import {parseArgs} from "node:util";
 import {readFileSync,writeFileSync} from "node:fs";
 import {resolve,join,dirname,basename} from "node:path";
@@ -7,9 +8,10 @@ import {execFileSync,HOUR} from "./run.cjs";
 import {transaction} from "./transaction.mjs";
 import {cadence} from "./render-context.mjs";
 
-const usage='node kit/oil.mjs chapters chapters.json --out film.mp4 [--4k] [--reuse] [--workers 4]';
+const usage='node kit/oil.mjs chapters chapters.json --out film.mp4 [--4k] [--reuse] [--jobs 4 | --workers 4]';
 const {values:opts,positionals}=parseArgs({allowPositionals:true,options:{out:{type:"string"},help:{type:"boolean",short:"h"},
-  "4k":{type:"boolean"},reuse:{type:"boolean"},workers:{type:"string"}}});
+  "4k":{type:"boolean"},reuse:{type:"boolean"},workers:{type:"string"},jobs:{type:"string"}}});
+opts.workers=workerCount(opts);
 if(opts.help){console.log(usage);process.exit(0)}
 if(positionals.length!==1||!opts.out||!/\.mp4$/i.test(opts.out))throw Error(usage);
 const local=(path,kind="file")=>assets.local(dirname(path),basename(path),kind);

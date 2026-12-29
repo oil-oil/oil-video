@@ -4,11 +4,13 @@ import {spawn,killTree,MIN} from "./run.cjs";
 import {cursorPoint} from "./look-seams.mjs";
 import {withHost} from "./render-host.mjs";
 
-export function frameCapture(b,duration,{meta,scale=1,allowSingle=true,recordFrame,canvasFrame,settleVideo=false}){
+export function frameCapture(b,duration,{meta,scale=1,allowSingle=true,recordFrame,canvasFrame,settleVideo=false,staticCanvas=false,onReuse}){
+  let previous;
   return async function snapAt(t, format = "jpeg", quality = 96, index, timing,record=false) {
     const before=timing&&performance.now();
     const budget=index!=null&&allowSingle?1:2;
-    const frame=`window.__oilFrame(${t},${JSON.stringify(meta(t,duration,index))},${!!timing},${budget})`;
+    const check=staticCanvas&&format==="png"&&!record&&index!=null;
+    const frame=`window.__oilFrame(${t},${JSON.stringify(meta(t,duration,index))},${!!timing},${budget},${check})`;
     let draw=scale===2?frame+`.then(data=>{window.__oilScreenSizes(${t});return data})`:frame;
     if(record)draw+=".then(()=>window.__oilState())";
     const metrics=await b.evaluate(draw);
@@ -21,7 +23,8 @@ export function frameCapture(b,duration,{meta,scale=1,allowSingle=true,recordFra
       fromSurface: true,
     });
     const direct=canvasFrame&&format==="png"&&!record&&!settleVideo&&index!=null;
-    const frameData=direct?await canvasFrame(capture):null;
+    const reuse=check&&metrics?.reuseCanvas===true&&previous?.index===index-1;
+    const frameData=reuse?{bytes:previous.image}:direct?await canvasFrame(capture):null;
     let {data,bytes}=frameData??await capture();
     // On a newly navigated document the first surface can still contain
     // Chromium's provisional video color conversion even after seeked.
@@ -40,9 +43,11 @@ export function frameCapture(b,duration,{meta,scale=1,allowSingle=true,recordFra
     }
     const received=timing&&performance.now();
     const image=bytes??Buffer.from(data, "base64");
+    previous=check&&metrics?.reuseCanvas!=null?{index,image}:undefined;
+    if(reuse)onReuse?.();
     if(record)recordFrame(index,metrics);
     if(timing)Object.assign(timing,metrics,{
-      canvasFrame:!!bytes,capture:received-sent,unpack:performance.now()-received,
+      canvasFrame:!!bytes&&!reuse,capture:received-sent,unpack:performance.now()-received,
       transport:Math.max(0,sent-before-metrics.script-metrics.media-metrics.refresh)
     });
     return image;
@@ -143,8 +148,7 @@ export async function encodeFrames({
     }
     if(timing){
       const done=performance.now();
-      // Evidence only, after both real screenshots. Form state and CSSOM
-      // updates can change pixels without a DOM mutation. Never skip a frame.
+      // Compare encoder inputs for profiling only. Never infer static state from these counts.
       if(usePngPipe){
         timing.samePng=previousPng?previousPng.equals(buf):null;
         previousPng=buf;

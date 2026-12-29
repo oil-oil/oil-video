@@ -50,6 +50,7 @@ export function buildProfile(frames,{fps,slow,endT,startupMs,flushMs,muxMs,rende
   return {
     ...dominant(frames),stagesMs,slowSegments,
     adjacentPng,
+    reusedCanvasFrames:frames.filter(f=>f.reuseCanvas).length,
     canvasFrames:frames.filter(f=>f.canvasFrame).length,
     oneRefreshFrames:frames.filter(f=>f.refreshes===1).length,
     startupMs:round(startupMs),encoderFlushMs:flushMs.map(round),muxMs:round(muxMs),renderMs:round(renderMs),

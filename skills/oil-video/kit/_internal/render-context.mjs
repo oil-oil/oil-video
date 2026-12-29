@@ -1,6 +1,8 @@
+import {canvasCheck} from "./render-static.mjs";
 import {installMedia} from "./render-media.mjs";
 // Serialized into both Chrome contexts. Keep media waits on a real clock.
-function install(width,height,fps,offlineFlat){
+function install(width,height,fps,offlineFlat,canvasCheck){
+  const sameCanvas=canvasCheck();
   Object.assign(window,{__OIL_EXPORT_MODE__:true,__OIL_W__:width,__OIL_H__:height,__OIL_FPS__:fps,
     __OIL_T__:0,__OIL_ORIG_NOW__:Date.now.bind(Date),__OIL_ORIG_PERF__:performance.now.bind(performance)});
   Date.now=()=>Math.round(window.__OIL_T__*1000);
@@ -100,13 +102,13 @@ function install(width,height,fps,offlineFlat){
   }
   // No refresh for direct frame/inspection calls. A budget of one only
   // enables the guarded path; all other captures keep the original two.
-  window.__oilFrame=async(t,meta,profile=false,refreshBudget=0)=>{
+  window.__oilFrame=async(t,meta,profile=false,refreshBudget=0,checkCanvas=false)=>{
     window.__OIL_T__=t;
     const start=profile&&window.__OIL_ORIG_PERF__();
-    let watch;
+    let watch,result;
     try{
       try{
-        const render=window.renderAt,result=window.__oilPaint?window.__oilPaint(render,t,meta):Reflect.apply(render,window,[t,meta]);
+        const render=window.renderAt;result=window.__oilPaint?window.__oilPaint(render,t,meta):Reflect.apply(render,window,[t,meta]);
         if(window.__oilState&&typeof result?.then==="function")window.__oilAsync=true;
         if(refreshBudget===1)try{watch=watchSynchronous(render,result)}catch{/* Unknown readiness. */}
         await result;
@@ -124,13 +126,15 @@ function install(width,height,fps,offlineFlat){
       // or deferred painting. Never send that frame to the encoder.
       if(offlineFlat&&refreshBudget===1&&refreshes!==1)
         throw Error("第 "+meta.frameIndex+" 帧不满足同步平面绘制条件。--offline-flat 只适用于声明 renderAt.oilSynchronous = true 的同步 HTML/SVG 页面，请去掉该选项重试。");
-      if(profile)return {script:drawn-start,media:ready-drawn,refresh:window.__OIL_ORIG_PERF__()-ready,refreshes};
+      const timing=profile?{script:drawn-start,media:ready-drawn,refresh:window.__OIL_ORIG_PERF__()-ready,refreshes}:undefined;
+      if(checkCanvas)return {...timing,reuseCanvas:sameCanvas(result,meta.frameIndex)};
+      return timing;
     }finally{watch?.close()}
   };
 }
 export async function configure(browser,width,height,dsf,fps,{offlineFlat=false}={}){
   await browser.call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:dsf,mobile:false});
-  await browser.call("Page.addScriptToEvaluateOnNewDocument",{source:"("+installMedia.toString()+")();("+install.toString()+")("+[width,height,fps,!!offlineFlat].join(",")+")"});
+  await browser.call("Page.addScriptToEvaluateOnNewDocument",{source:"("+installMedia.toString()+")();("+install.toString()+")("+[width,height,fps,!!offlineFlat,canvasCheck.toString()].join(",")+")"});
 }
 // A module page may still be building its set when the document says it is done. Give it time to hand over renderAt.
 const handover="if(typeof window.renderAt!=='function'&&document.querySelector('script[type=module]'))for(let i=0;i<400&&typeof window.renderAt!=='function';i++)await new Promise(r=>setTimeout(r,25));";

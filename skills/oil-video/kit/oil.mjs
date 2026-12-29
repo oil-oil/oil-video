@@ -71,7 +71,7 @@ const options = [
   "  --vo <WAV>          原声，和音效混在一起",
   "  --premix <audio>    自己混好的整条声音，不和 --vo 一起用",
   "  --style <名字或目录>  风格，默认看工程用的是哪个",
-  "  --workers 1..8      同时开几个浏览器，电脑卡就写 1",
+  "  --jobs 1..8         同时开几个浏览器，电脑卡就写 1，兼容 --workers",
   "  --fresh             整条重画，不沿用没变的片段"
 ];
 const details = {
@@ -118,7 +118,7 @@ function run(script, argv) {
 
 async function main() {
   const {values, positionals} = parseArgs({args,allowPositionals:true,options:{
-    help:{type:"boolean",short:"h"},fresh:{type:"boolean"},...Object.fromEntries(["ratio","vo","premix","style","workers"]
+    help:{type:"boolean",short:"h"},fresh:{type:"boolean"},...Object.fromEntries(["ratio","vo","premix","style","workers","jobs"]
       .map(name=>[name,{type:"string",multiple:true}]))
   }});
   if (values.help || !positionals.length) return console.log(details[positionals[0]]??usage);
@@ -134,8 +134,10 @@ async function main() {
   const argv = [root,"--ratio",ratio];
   if (command==="draft") argv.push("--draft-check");
   if (values.fresh) argv.push("--fresh");
+  if(values.jobs&&values.workers)throw Error("--jobs 和 --workers 只填一个");
+  values.workers??=values.jobs;
   if (values.workers) {
-    if (!/^[1-8]$/.test(values.workers[0])) throw Error("--workers 要填 1 到 8 的整数");
+    if (!/^[1-8]$/.test(values.workers[0])) throw Error("--workers / --jobs 要填 1 到 8 的整数");
     argv.push("--workers",values.workers[0]);
   }
   // The page already says which style it uses.

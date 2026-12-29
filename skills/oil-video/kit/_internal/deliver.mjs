@@ -6,6 +6,7 @@
 // Usage:
 //   node kit/oil.mjs export <project-dir> [--draft-check] [--ratio 16:9|9:16|3:4|4:3|4:5|1:1] [--width W --height H --fps 60 --crf 17]
 //                    [--title "..."] [--vo voice.wav] [--duck-db -13] [--workers 4] [--png-pipe] [--entry index.html]
+import {workerCount} from "./render-jobs.mjs";
 import {transaction} from "./transaction.mjs";
 import {checkLanes,parallel} from "./check-pool.mjs";
 import {coverage} from "./assets.mjs";
@@ -57,7 +58,7 @@ const { values: opts, positionals: [dir] } = parseArgs({
     title: { type: "string", default: "Oil Video 审阅页" },
     vo: { type: "string" },premix:{type:"string"},
     "duck-db": { type: "string" },
-    workers: { type: "string" },
+    workers: { type: "string" },jobs:{type:"string"},
     dsf: { type: "string" },
     "jpeg-pipe": { type: "boolean" },
     "png-pipe": { type: "boolean" },
@@ -87,6 +88,7 @@ const { values: opts, positionals: [dir] } = parseArgs({
   },
 });
 
+opts.workers=workerCount(opts);
 if (opts.help) {
   const usage=(
     "Usage: node kit/oil.mjs export <project-dir> [options]\n\n" +
@@ -105,7 +107,7 @@ if (opts.help) {
     "  --premix <audio>   Explicit external premix, without VO or cues\n"+
     "  --vo <voice.wav>   Voiceover track (enables ducking & VO pacing mode in audit)\n" +
     "  --duck-db <n>      Voiceover ducking dB (overrides music.duckDb, default: -9)\n" +
-    "  --workers <n>      Parallel browser workers for export\n" +
+    "  --jobs <n>         Maximum parallel browsers (alias --workers)\n" +
     "  --dsf <1|2>        Chromium scale (default 1 export, 0.5 draft), preserves output size\n" +
     "  --jpeg-pipe        Faster JPEG frames, pale tints may shift by 2/255\n" +
     "  --png-pipe         Force browser screenshots (delivery is lossless PNG either way)\n" +
