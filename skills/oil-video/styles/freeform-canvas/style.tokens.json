@@ -101,7 +101,7 @@
       "when": "always"
     },
     "shadowAmbient": {
-      "value": "none",
+      "value": "thick items only: short and faint at rest, large and soft when lifted",
       "strength": "confirmed",
       "when": "always"
     }
@@ -113,7 +113,7 @@
       "when": "always"
     },
     "projection": {
-      "value": "top-down-flat, brief tilt with real depth",
+      "value": "top-down-flat, one brief tilt with real depth and depth of field",
       "strength": "confirmed",
       "when": "always"
     },
@@ -290,6 +290,6 @@
   "ideation": {
     "intent": "一块没有边的白画布。让观众盯住一件马上要变的东西，看它怎么变，变完留下什么。讲到什么再添什么，添上的留着。",
     "audience": "先问第一眼观众会等哪件事发生，再问哪一下改变了局面，变完留下什么。然后问每一刻离得多近，是谁动的手。",
-    "avoid": "避免先摆标题再摆东西，避免从头到尾一个距离、几样东西一样大，避免要想一下才懂的比喻，避免只剩框和字像报表，避免什么都装进圆角框，避免只为好看的插画，避免给平的卡片加假影子，避免动作和要讲的事没关系。"
+    "avoid": "避免先摆标题再摆东西，避免从头到尾一个距离、几样东西一样大，避免要想一下才懂的比喻，避免只剩框和字像报表，避免什么都装进圆角框，避免只为好看的插画，避免给平的卡片加假影子，避免全片都做成立体，避免动作和要讲的事没关系。"
   }
 }

@@ -6,8 +6,8 @@ import {basename,join} from "node:path";
 import {parseArgs} from "node:util";
 import {absolute,inspect} from "./local-path.mjs";
 import {plan} from "./build-board.mjs";
-import {useStyle,readMotion,styleMusic} from "./style-motion.mjs";
-import {resolveStyle} from "./style-paths.mjs";
+import {carriedStyle,useStyle,readMotion,styleMusic} from "./style-motion.mjs";
+import {defaultStyle,listStyles,resolveStyle} from "./style-paths.mjs";
 import {readFileSync} from "node:fs";
 import things from "./things.js";
 import {MORE} from "./real-models.js";
@@ -15,13 +15,13 @@ import {readDirection} from "./direct.mjs";
 import {beatLine,flatStart,palette,placeFor,solidStart,tune} from "./new-starts.mjs";
 
 const PLACES=["wall","desk","dark"];
-const USAGE=`node kit/oil.mjs new <工程目录> [--place wall|desk|dark] [--flat] [--style 风格]
-默认搭立体实景。先读 导演.md，照选定的方向和节奏表搭，每条片子不一样。
+const USAGE=`node kit/oil.mjs new <工程目录> [--style 风格] [--place wall|desk|dark] [--flat]
+默认搭平面的无边画布。先读 导演.md，照选定的方向和节奏表搭，每条片子不一样。
 建好 index.html 和 cues.json，镜头、动作、声音都接好，马上能看。分镜里提到的常见东西已经画好，淡的那几样是占位，换成你画的。
 目录里有分镜就把每一幕抄进注释。已经有 index.html 时不动它。
-  --style   用哪套风格，先用 style list 看编号
-  --place   换场地：wall 墙面、desk 桌面、dark 深色展台，不写就照导演和分镜挑
-  --flat    平面页面。用户指定了别的风格、主角是真实界面或截图、长口播里不要紧的段落才用`;
+  --style   用哪套风格，先用 style list 看编号。用 style use 定过的会沿用
+  --place   整条做立体，用户点名要 3D 才用：wall 墙面、desk 桌面、dark 深色展台。导演.md 写了“演法：立体，用户点名要 3D”就不用加，场地照方向和分镜挑
+  --flat    不带风格的平面页面。口播讲解默认就是`;
 const safe=s=>String(s??"").replace(/\s+/g," ").replace(/\*\//g,"").replace(/<\/?script/gi,"").trim();
 
 // The storyboard is already written. It sits beside the code that has to carry it out.
@@ -108,16 +108,18 @@ renderAt(0)
 </script>
 `;
 }
-function styled(story,id,start){
-  return HEAD(story.title,story.cast.length?"":TODO)+`<script src="/__kit__/oil-runtime.js"></script><script src="oil-style.js"></script><script>
-${LISTING(story.list)}const S = OilKit.styled, D = ${start.open}
-${start.more?start.more+"\n":""}// 一、画面。东西放进 ${start.into}，摆在最后的位置。位置、大小、个数全部重来，也可以换成这套风格的窗口、纸条，写法见 VIDEO_STYLE.md
-${drawn(story.cast,start.into)}
+// 无边画布照导演那一页的节奏起步。别的风格，或者还没写导演，用通用的那几下
+function styled(story,id,start,d){
+  const s=d&&flatStart(d,story.cast,story.title,start.into);
+  return HEAD(story.title,s||story.cast.length?"":TODO)+`<script src="/__kit__/oil-runtime.js"></script><script src="oil-style.js"></script><script>
+${s?PLAN(d):""}${LISTING(story.list)}const S = OilKit.styled, D = ${start.open}
+${start.more?start.more+"\n":""}${s?beatLine(d.beats)+"\n":""}// 一、画面。东西放进 ${start.into}，摆在最后的位置。位置、大小、个数全部重来，也可以换成这套风格的窗口、纸条，写法见 VIDEO_STYLE.md
+${s?s.draw.join("\n"):drawn(story.cast,start.into)}
 
 const F = OilKit.shots(D)                  // 镜头、动作和声音都从 F 走，D.render 也由它带着跑
-${MOVES('"#hero"','".side"')}
+${s?(s.before??"")+STEPS(s,""):MOVES('"#hero"','".side"')}
 F.each(t => { /* 四、改字、改颜色、数字往上走，按 t 算 */ })
-window.DURATION = 6
+window.DURATION = ${s?d.duration:6}
 window.renderAt = t => ${start.after?`{ F.render(t); ${start.after} }`:"F.render(t)"}
 renderAt(0)
 </script>
@@ -155,23 +157,26 @@ function main(){
   const root=absolute(p[0]);
   if(inspect(root)&&!inspect(root).isDirectory())throw Error("这里已经有一个同名文件 "+root);
   if(existsSync(join(root,"index.html")))throw Error(`${root} 里已经有 index.html，没有动它。旧页面想用上镜头和动作，加一行 const F = OilKit.shots()，把最后的 renderAt 改成 t => F.render(t, 原来的函数)，写法见 references/shots.md`);
-  let start=null,pack=null,dir=null;
-  if(v.style){dir=resolveStyle(v.style);pack=JSON.parse(readFileSync(join(dir,"style.tokens.json"),"utf8"));start=readMotion(dir)?.spec.start;
+  // 先听命令里写的，再听导演那一页，再沿用工程里定过的风格，都没有就是无边画布。口播默认是不带风格的平面
+  const way=readDirection(root),real=!v.flat&&!!(v.place||way?.solid),talk=way?way.talk:existsSync(join(root,"talk.json"));
+  let had=v.style||v.flat?null:carriedStyle(root);
+  let start=null,pack=null,dir=v.style?resolveStyle(v.style):v.flat?null:had?listStyles().find(s=>s.id===had)?.dir??null:!real&&!talk&&(!way||way.board)?defaultStyle():null;
+  if(dir){pack=JSON.parse(readFileSync(join(dir,"style.tokens.json"),"utf8"));start=readMotion(dir)?.spec.start;
+    if(had&&real&&!start?.real)start=pack=dir=had=null;   // 点名要 3D，之前定的平面风格就不套
     if(v.place&&start&&!start.real)throw Error(`${pack.title??pack.id} 不是立体场景，--place 和它只能选一个`)}
   mkdirSync(join(root,"assets"),{recursive:true});
-  const story=scenes(root),way=readDirection(root),d=way?.pick&&way.whole?way:null;if(way)story.raw=[story.raw,way.pick?.text,way.rows.map(r=>r.what).join("\n")].join("\n");
+  const story=scenes(root),d=way?.pick&&way.whole?way:null;if(way)story.raw=[story.raw,way.pick?.text,way.rows.map(r=>r.what).join("\n")].join("\n");
   if(!story.title)story.title=basename(root);
-  if(dir)useStyle(root,[dir],[pack]);
-  // 立体是默认。长片出得慢，整条先用平面搭，要紧的那几秒再单独做成立体
-  const long=(d?.duration??story.seconds??0)>60,plane=!v.place&&!start?.real&&(v.flat||!!start||!!way?.flat||long),place=plane?null:v.place??d?.pick.place??placeFor([story.raw,way?.pick?.text].join(" "),story.title);story.cast=cast(root,story,place?MORE:{});const page=place?solid(story,place,start?.real&&pack,d):start?styled(story,pack.id,start):d?directed(story,d):flat(story);
+  if(dir&&!had)useStyle(root,[dir],[pack]);
+  const long=(d?.duration??story.seconds??0)>60,board=!!start&&pack.isDefault===true,plane=!v.place&&!start?.real&&(v.flat||!!start||!way?.solid),place=plane?null:v.place??d?.pick.place??placeFor([story.raw,way?.pick?.text].join(" "),story.title);story.cast=cast(root,story,place?MORE:{});const page=place?solid(story,place,start?.real&&pack,d):start?styled(story,pack.id,start,board?d:null):d?directed(story,d):flat(story);
   writeFileSync(join(root,"index.html"),page);
   // Follows the moves each time the film is looked at, until someone edits it by hand.
   const planMusic=styleMusic(pack?.audio,(d??PLAIN).duration,way?.music);
-  const music=planMusic===false?undefined:planMusic??(d||place?{track:tune(d??PLAIN,story.title)}:undefined);
-  if(music&&(d||place))Object.assign(music,{peakAt:(d??PLAIN).beats.高潮,stopAt:(d??PLAIN).beats.停住});
+  const music=planMusic===false?undefined:planMusic??(d||place||board?{track:tune(d??PLAIN,story.title)}:undefined);
+  if(music&&(d||place||board))Object.assign(music,{peakAt:(d??PLAIN).beats.高潮,stopAt:(d??PLAIN).beats.停住});
   if(!existsSync(join(root,"cues.json")))writeFileSync(join(root,"cues.json"),JSON.stringify({auto:true,music,events:[]},null,2)+"\n");
-  console.log(JSON.stringify({ok:true,page:join(root,"index.html"),style:pack?.id??null,place,direction:d?{form:d.pick.form??(place?"摆":"变"),colors:palette(d,story.title),music:music?.track,beats:d.beats}:null,...(way?.problems.length?{fix:way.problems}:{}),...(way?{}:{note:"还没有 导演.md。先照 references/direct.md 写半页，想好拿什么演再建，不然每条起步都一样"}),scenes:story.list.length,drawn:story.cast.slice(0,4).map(c=>c.n),
-    ...(!v.flat&&!start&&!way?.flat&&long?{longNote:"片子超过一分钟，整条先用平面搭。挑最要紧的几秒另开一个工程做成立体，出好当视频放进来"}:{}),
+  console.log(JSON.stringify({ok:true,page:join(root,"index.html"),style:pack?.id??null,...(dir?{guide:join(dir,"VIDEO_STYLE.md")}:{}),place,direction:d?{form:d.pick.form??(place?"摆":"变"),colors:board?d.colors:palette(d,story.title),music:music?.track,beats:d.beats}:null,...(way?.problems.length?{fix:way.problems}:{}),...(way?{}:{note:"还没有 导演.md。先照 references/direct.md 写半页，想好拿什么演再建，不然每条起步都一样"}),scenes:story.list.length,drawn:story.cast.slice(0,4).map(c=>c.n),
+    ...(place&&long?{longNote:"片子超过一分钟，整条立体出片慢。先用 look --range 看一两秒，定了再看全片"}:{}),
     ...(dir&&!start?{styleNote:"这套风格没有自己的舞台，先按 VIDEO_STYLE.md 取颜色和字体，oil-style.js 有的话自己引用"}:{}),
     next:["打开 index.html，照注释里的分镜改画面、动作和镜头",`node kit/oil.mjs look ${JSON.stringify(root)}${story.ratio&&story.ratio!=="16:9"?" --ratio "+story.ratio:""}   # 粗片，声音自动跟着动作排`]},null,2));
 }

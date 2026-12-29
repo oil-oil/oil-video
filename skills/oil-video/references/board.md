@@ -9,7 +9,7 @@
 每一幕放一张接近成片的草图，不放写着名字的灰框。用户不读字也该看得懂。
 
 - 画这一幕最要紧的那一刻，以后做动画接着用这一页，不白画。
-- 草图用网页画，截成静帧。同一页里的几个瞬间，换一个 `--still` 的秒数再截一张，各占画布上的一幕：`node kit/oil.mjs render 工程目录 --entry 草图/s1.html --still 1 --out 工程目录/assets/草图/s1.png`。先用 `style use` 定好风格。`oil-style.js` 在工程目录里，草图在下一层，所以页面里写 `src="../oil-style.js"`，素材写 `../assets/…`。
+- 草图用网页画，截成静帧。同一页里的几个瞬间，换一个 `--still` 的秒数再截一张，各占画布上的一幕：`node kit/oil.mjs render 工程目录 --entry 草图/s1.html --still 1 --out 工程目录/assets/草图/s1.png`。先用 `style use` 定好风格，用户没说就用 `style list` 里标着 `default` 的那套。口播讲解和点名要 3D 的不用这一步。`oil-style.js` 在工程目录里，草图在下一层，所以页面里写 `src="../oil-style.js"`，素材写 `../assets/…`。
 - 在这一幕的 `use` 里只写它，铺满整幕：`{ "id": "s1", "x": 0, "y": 0, "w": 1 }`。图里已经有的素材不用再单独写。
 - 幕数多先画连续的三五幕。还没画到的，`use` 里写个名字，画布上会标“还没画”。
 

@@ -5,7 +5,7 @@
 ## 一个页面就是一条片子
 
 ```bash
-node kit/oil.mjs new "$PROJ"        # 照 导演.md 搭。套风格加 --style 编号，立体场景加 --place wall
+node kit/oil.mjs new "$PROJ"        # 照 导演.md 搭，默认是平面的无边画布。套风格加 --style 编号，用户点名要 3D 加 --place wall
 ```
 
 分镜抄在注释里，打开就能改。`cues.json` 会自己跟着动作重排，直到你手改它。

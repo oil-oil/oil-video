@@ -21,7 +21,7 @@ import {inspectSeams} from "./look-seams.mjs";
 import {followMoves} from "./style-motion.mjs";
 import {findStaging} from "./look-staging.mjs";
 import {findClimax,findShape,findSlides} from "./look-arc.mjs";
-import {beatsOf,readDirection} from "./direct.mjs";
+import {beatsOf,offPlan,readDirection} from "./direct.mjs";
 
 const run=execFile,big={maxBuffer:1024**3};
 const USAGE=`node kit/oil.mjs look <工程目录>              渲染当前源码，找可疑时刻，再次运行自动和上一次对比
@@ -324,7 +324,7 @@ async function watch(video,proj,opts,dir,tag=""){
     const source=proj?existsSync(join(proj,opts.entry))?readFileSync(join(proj,opts.entry),"utf8"):"":"",solid=proj?canvas||/\.real\(|S\.place\(/.test(source):null;
     if(solid!==false||!existsSync(join(proj,"oil-style.js")))found.push(...findLight(s,info.duration,{solid}));
     const way=proj&&readDirection(proj);
-    if(way?.pick&&!way.flat&&proj&&!solid&&!existsSync(join(proj,"oil-style.js"))&&info.duration<=60)notes.push("默认该用立体实景，这一页却是平面。用户没指定别的风格、主角也不是真实界面的话，换回 new 搭好的立体场景。真要用平面，在 导演.md 写一行“演法：平面，因为……”。");
+    const off=way&&proj&&offPlan(way,source,{solid,styled:existsSync(join(proj,"oil-style.js"))});if(off)notes.push(off);
     // What sets a finished film apart is what is heard. A silent bed or silent hands are said, never left to be noticed.
     if(proj&&!talk){const cue=json(join(proj,"cues.json"));
       if(!cue?.music)notes.push("没有配乐。在 cues.json 写 "+JSON.stringify({music:{track:"window-sketch",peakAt:beatsOf(proj,opts.entry)?.高潮??+(info.duration*.55).toFixed(1)}})+"，曲子用 node kit/oil.mjs audio music-search 按情绪挑，peakAt 是画面最高潮那一秒。有意不要就不用管。");

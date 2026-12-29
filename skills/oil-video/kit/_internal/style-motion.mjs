@@ -119,6 +119,8 @@ function bundle(dir,pack){
   const head=`// ${pack.title??pack.id} 的动作与参数，由 node kit/oil.mjs style use 写入。不要手改，更新风格后重跑这条命令。\n`;
   return head+`(${install})(window.OilKit,${JSON.stringify({id:pack.id,tokens:pack})});\n`+motion.source.trimEnd()+"\ndelete window.OilStyle;\n"+fontBytes(dir,motion.spec.fonts);
 }
+// Which style a project already carries. The first one is its own.
+export const carriedStyle=project=>{const f=join(absolute(project),COPY);return existsSync(f)?readFileSync(f,"utf8").match(/\(window\.OilKit,\{"id":"([^"]+)","tokens":/)?.[1]??null:null};
 // One project may carry several styles. The first is the one plain calls and the final check follow.
 export function useStyle(project,dirs,packs){
   const root=absolute(project);

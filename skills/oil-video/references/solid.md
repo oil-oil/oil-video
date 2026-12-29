@@ -1,6 +1,6 @@
 # 立体场景
 
-回到[主流程](../SKILL.md)。动作和镜头的写法见[镜头和动作](shots.md)。`new` 已经搭好一个，光、影子、景深、光晕、动态模糊、配乐和出片都接好了。**造型放手做**：会建模就自己从头建，不用迁就现成的零件。
+回到[主流程](../SKILL.md)。用户点名要 3D 才整条用它，默认是平面的无边画布。在 `导演.md` 写一行 `演法：立体，用户点名要 3D`，`new` 就会搭好一个，动作和镜头的写法见[镜头和动作](shots.md)。光、影子、景深、光晕、动态模糊、配乐和出片都接好了。**造型放手做**：会建模就自己从头建，不用迁就现成的零件。
 
 ```js
 const R = await OilKit.real({place:"desk", light:"night", color:"#a8663f", wall:"#5f8f8a"}), F = OilKit.shots(R), {parts, pen, THREE, material} = R   // 写在 <script type="module"> 里
@@ -66,4 +66,4 @@ F.pose("ticket", () => ({z:.2})); F.draw("ticket", {at:1.7, from:"top", tug:fals
 R.bend("go", t => ({press:Math.max(0, 1 - Math.abs(t - 1) / .12)})); R.bend("mouth", t => ({roll:t * 300}))
 ```
 
-M4 Pro 单路实测，起步桌面工程第一秒 1080p60 成片约 6 秒，加网页图层后可能要十几秒。见[立体画布直读](render-performance.md#立体画布直读)。先用 `look --range 0..2` 看一段。整条平面的长片，把要紧的几秒另开一个工程做好，出成视频放进来。
+M4 Pro 单路实测，起步桌面工程第一秒 1080p60 成片约 6 秒，加网页图层后可能要十几秒。见[立体画布直读](render-performance.md#立体画布直读)。先用 `look --range 0..2` 看一段。平面的片子有几秒非立体说不清，就另开一个工程做好，出成视频放进来。

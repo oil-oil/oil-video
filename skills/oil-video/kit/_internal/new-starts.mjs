@@ -14,10 +14,12 @@ function who(text,title,[, main]){
 const mixed=(a,b)=>"#"+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*.72+parseInt(b.slice(i,i+2),16)*.28).toString(16).padStart(2,"0")).join("");
 export const beatLine=b=>`const B = window.BEATS = ${JSON.stringify(b).replace(/"/g,"").replace(/,/g,", ").replace(/:/g,": ")}   // 节奏表上的几个时刻，要挪就改这里，动作、镜头都跟着走`;
 
+// 放进白板的舞台时，底色归白板管，不另铺地面
 export function flatStart(d,cast,title,into='"#world"'){
+  const own=into!=='"#world"',world=own?into:'document.querySelector("#world")';
   const c=palette(d,title),[a,b]=[cast[0]?.k??"box",cast[1]?.k??cast[0]?.k??"key"],text=d.pick.text+d.rows.map(r=>r.what).join(" "),put=(k,o)=>`OilKit.thing("${k}", {${o}, into:${into}})`,wide=(k,tall)=>Math.round(tall*9/16*things.size(k)[0]/things.size(k)[1]);
   const F={
-    角色:()=>({draw:[`document.querySelector(${into}).insertAdjacentHTML("afterbegin", '<div style="left:-60%;top:60%;width:220%;height:120%;background:${mixed(c[0],c[2])}"></div>')   // 地面。背景按题目画：他在哪、几点钟、周围有什么`,`OilKit.actor(${who(text,title,c)}, id:"hero", x:"14%", y:"30%", w:"13%", into:${into}})   // 主角按题目重配：身体、头发、头顶、颜色，也可以 body:"手机" 让东西长出手脚`,put(a,`id:"prop", x:"62%", y:"48%", w:"${wide(a,14)}%"`)+"   // 他在意的那样东西"],
+    角色:()=>({draw:[...own?[]:[`document.querySelector(${into}).insertAdjacentHTML("afterbegin", '<div style="left:-60%;top:60%;width:220%;height:120%;background:${mixed(c[0],c[2])}"></div>')   // 地面。背景按题目画：他在哪、几点钟、周围有什么`],`OilKit.actor(${who(text,title,c)}, id:"hero", x:"14%", y:"30%", w:"13%", into:${into}})   // 主角按题目重配：身体、头发、头顶、颜色，也可以 body:"手机" 让东西长出手脚`,put(a,`id:"prop", x:"62%", y:"48%", w:"${wide(a,14)}%"`)+"   // 他在意的那样东西"],
       moves:`F.look("#hero", {at:B.开头, to:"#prop"})
 F.walk("#hero", {at:B.停住 - .1, to:"#prop", take:B.停住 - .1 - B.最快})     // 最快的一段：冲过去。到了就停住，什么都不动
 F.surprise("#hero", {at:B.高潮, then:"担心", hold:Math.max(.2, B.收尾 - B.高潮 - .8)})     // 最高潮：他发现了什么，一眼要看懂
@@ -38,21 +40,21 @@ F.wide(many, {at:B.停住, fill:.95})
 F.close("#hero", {at:B.高潮 + .1, fill:.8})
 F.wide("#hero", {at:B.收尾, fill:.5})`}),
     变:()=>({draw:[put(a,`id:"before", x:"${Math.round(50-wide(a,70)/2)}%", y:"15%", w:"${wide(a,70)}%"`)+"   // 从头到尾只有这一样，先看清它的一处",put(b===a?"book":b,`id:"after", x:"${Math.round(50-wide(b===a?"book":b,70)/2)}%", y:"15%", w:"${wide(b===a?"book":b,70)}%"`)+"   // 它最后变成的样子，跟前一个占同一块地方"],
-      moves:`F.pose("#before", t => { const k = OilKit.clamp((t - B.最快) / (B.停住 - B.最快)); return {rz: k * k * 14 * Math.sin(t * 34), s: 1 - .28 * k * k, o: t < B.高潮 - .06 ? 1 : 0} })     // 最快：越抖越厉害，缩起来，然后憋住
-F.grow("#after", {at:B.高潮, weight:1, sound:"glass-ding"})     // 最高潮：弹开变成另一样
+      moves:`F.pose("#before", t => { const k = OilKit.clamp((t - B.最快) / (B.停住 - B.最快)); return {rz: k * k * 14 * Math.sin(t * 34) * OilKit.clamp((B.停住 - t) / .12), s: 1 - .28 * k * k, o: t < B.高潮 - .06 ? 1 : 0} })     // 最快：越抖越厉害，缩起来，到 B.停住 一动不动
+F.grow("#after", {at:B.高潮, weight:1, sound:"glass-ding", feel:{go:.18, wind:0}})     // 最高潮：弹开变成另一样
 F.pose("#after", t => ({rz: t > B.收尾 ? 2 * Math.sin((t - B.收尾) * 3) * Math.exp(-(t - B.收尾)) : 0}))`,
       lens:`F.close("#before", {at:0, fill:1.7, offset:[.1, .12]})
 F.close("#before", {at:B.最快, fill:.62})
-F.close("#before", {at:B.停住, fill:1.25})
-F.wide("#after", {at:B.高潮 + .1, fill:.55})
-F.close("#after", {at:B.收尾 + .3, fill:.8})`}),
+F.close("#before", {at:B.停住 - .06, fill:1.25})
+F.wide("#after", {at:B.高潮 + .3, take:.3, fill:.55})     // 停住时镜头也不动，到 B.高潮 才退开
+F.close("#after", {at:B.收尾 + .6, take:.6, fill:.8})`}),
     穿:()=>({draw:[put(a,`id:"hero", x:"4%", y:"40%", w:"${Math.min(12,wide(a,24))}%"`)+"   // 一路跟着它走",`const stops = ["${b}", "house", "chat"].map((k, i) => OilKit.thing(k, {className:"stop", x:(26 + i * 18) + "%", y:(i % 2 ? 8 : 58) + "%", w:"${Math.min(14,10)}%", into:${into}}))   // 路上碰到的，每一站换成题目里的一件事`,put("door",`id:"door", x:"82%", y:"34%", w:"11%"`)+"   // 穿过去就是结果"],
       moves:`F.stack(".stop", {at:B.开头 + .3, gap:.12})
 F.move("#hero", {at:B.最快, to:{x:stopX(1), y:stopY(1)}, go:.9})
 F.move("#hero", {at:B.停住, to:{x:stopX(2), y:stopY(2)}, go:.6})     // 到这里停住
 F.pose("#door .leaf", t => ({hinge:[-1, 0], ry: -78 * OilKit.clamp((t - B.停住 - .2) / .4)}))
 F.move("#hero", {at:B.高潮, to:"#door", scale:.6, weight:1})     // 最高潮：冲进去`,
-      before:`const W = document.querySelector("#world"), stopX = i => (22 + i * 18) / 100 * W.offsetWidth, stopY = i => (i % 2 ? .5 : .44) * W.offsetHeight\n`,
+      before:`const W = ${world}, stopX = i => (22 + i * 18) / 100 * W.offsetWidth, stopY = i => (i % 2 ? .5 : .44) * W.offsetHeight\n`,
       lens:`F.close("#hero", {at:0, fill:.7})
 F.follow("#hero", {at:B.最快 - .2, fill:.34, hold:Math.max(.2, B.停住 - B.最快)})
 F.through("#door", {at:B.高潮 + .25, fill:.9})
@@ -60,7 +62,7 @@ F.wide({at:B.收尾 + .3})`}),
   }[d.pick.form??"变"]();
   return {colors:c,form:d.pick.form??"变",...F};
 }
-// ── 立体场景：默认的起步。场地、光、颜色从题目里来，东西都是有厚度的，动作和镜头踩着节奏表
+// ── 立体场景：用户点名要 3D 时的起步。场地、光、颜色从题目里来，东西都是有厚度的，动作和镜头踩着节奏表
 const KNOBS={box:"open",door:"open",book:"open",laptop:"open",envelope:"open",lock:"open",trash:"open",lamp:"on",house:"lit",battery:"level"};
 const SETS=[["cup","plant","pencil"],["lamp","book","cup"],["camera","photo","coin"],["clock","cup","key"],["box","plant","key"]];
 export const lightFor=(text,place)=>/夜|晚安|深夜|凌晨|睡|月/.test(text)?"night":/傍晚|黄昏|夕阳|日落|晚霞|下班/.test(text)?"evening":place==="dark"?"studio":"day";

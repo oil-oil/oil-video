@@ -60,7 +60,7 @@ if (opts.help) {
     "Options:\n" +
     "  --vo <voice.wav>   Mix voiceover and phrase-duck groove, music and ambience\n" +
     "  --duck-db <n>      Ducking gain in dB when VO speaks (overrides music.duckDb, default: -9)\n" +
-    "  --lufs <n>         Target integrated loudness (default: -16, or -15 with --vo). Sound effects alone aim at -18 unless --lufs is set. Normalized catalog music alone uses 3 dB master headroom unless --lufs is set.\n" +
+    "  --lufs <n>         Target integrated loudness (default: -16, or -15 with --vo). Sound effects alone stop short of it once their tips fill the headroom, so light and heavy stay as written. Normalized catalog music alone uses 3 dB master headroom unless --lufs is set.\n" +
     "  -h, --help         Show this help",
   );
   process.exit(0);
@@ -654,8 +654,21 @@ function addWeighted(event){
   for(let i=a;i<b;i++){sfxL[i]+=loneL[i]*k;sfxR[i]+=loneR[i]*k}
   loneL.fill(0,a,b);loneR.fill(0,a,b);
 }
+// No music, no voice: these sounds are the whole track. Keep each one apart, to weigh it again after mastering.
+const parts=!hasGroove&&!spec.music&&!opts.vo?[]:null,seenL=parts?new Float32Array(nSamples):null,seenR=parts?new Float32Array(nSamples):null;
+function apart(from,to){
+  if(!parts)return;
+  let a=0,b=nSamples;while(a<b&&sfxL[a]===seenL[a]&&sfxR[a]===seenR[a])a++;while(b>a&&sfxL[b-1]===seenL[b-1]&&sfxR[b-1]===seenR[b-1])b--;
+  if(a===b)return;
+  parts.push({from:Math.max(0,from),to:Math.min(dur,to),a,l:sfxL.slice(a,b).map((v,i)=>v-seenL[a+i]),r:sfxR.slice(a,b).map((v,i)=>v-seenR[a+i])});
+  seenL.set(sfxL.subarray(a,b),a);seenR.set(sfxR.subarray(a,b),a);
+}
 for(const [idx,event] of expanded.entries()){
- if(event.weight){addWeighted(event);continue}
+ addOne(idx,event);
+ apart(event.at-.01,event.loop?dur:event.at+.12);
+}
+function addOne(idx,event){
+ if(event.weight){addWeighted(event);return}
  if(event.leadSec!==undefined&&!Number.isFinite(event.leadSec))throw Error('Invalid leadSec');
  if(event.align==="attack"&&event.sample==null)throw Error("Attack alignment requires a catalog sample");
  if(event.sample==null)addEvent(event,Object.hasOwn(studioDur,event.type)?idx:undefined);
@@ -712,6 +725,7 @@ if(groupEvents.length){
   const result=cueGroups.mix(groupEvents,{bed:[bedL,bedR],sfx:[sfxL,sfxR],duration:dur,fps,key,beats,heavy:weighted?heavy:null,tone:opts.tone,voice,
     phrases,foley:expanded.filter(e=>e.role!=="ambience")});
   groups=result.groups;
+  apart(Math.min(...groups.map(g=>g.at[0]))-.01,Math.max(...groups.map(g=>g.land??g.at.at(-1)))+.12);
   for(const note of result.notes){advisories.push(note);console.error("Advisory:",note)}
 }
 const usage={...(groups?{groups}:{}),...(muted.length?{mutedUnderVoice:muted.map(e=>e.id)}:{}),advisories,voFoleyGainDb,voFoleyCeilingDbfs:opts.vo?-24:null,groove:grooveRes,generator:"oil-audio-kit",schemaVersion:1,clips:src.clips,musicCoverage,musicSectionsApplied,impactDucks,duckMode,phrases,duckDb};
@@ -820,7 +834,8 @@ try {
   if(!Array.isArray(hushes)||hushes.some(h=>!Array.isArray(h)||h.length!==2||!h.every(Number.isFinite)||!(h[1]>h[0]&&h[0]>=0&&h[1]<=dur+.01)))throw Error("hush is a list of [from,to] seconds inside the film");
   for(const [from,to] of hushes){
     const a=Math.round(from*SR),out=Math.round(.03*SR),b=Math.min(nSamples,Math.round((to-.004)*SR)),back=Math.round(.004*SR);
-    for(let i=a;i<Math.min(nSamples,b+back);i++){const k=i<a+out?.5+.5*Math.cos(Math.PI*(i-a)/out):i<b?0:(i-b)/back;for(const x of [bedL,bedR,ambL,ambR,sfxL,sfxR])x[i]*=k}
+    for(let i=a;i<Math.min(nSamples,b+back);i++){const k=i<a+out?.5+.5*Math.cos(Math.PI*(i-a)/out):i<b?0:(i-b)/back;for(const x of [bedL,bedR,ambL,ambR,sfxL,sfxR])x[i]*=k;
+      for(const p of parts??[])if(i>=p.a&&i<p.a+p.l.length){p.l[i-p.a]*=k;p.r[i-p.a]*=k}}
   }
   if(opts["sfx-stem"]){
     const stem=resolve(opts["sfx-stem"]);
@@ -834,7 +849,7 @@ try {
   const isFoleyPeakMode = !hasGroove && !spec.music && !opts.vo;
 
   if (isFoleyPeakMode) {
-    const outL=sfxL.map((v,i)=>v+ambL[i]),outR=sfxR.map((v,i)=>v+ambR[i]);
+    let outL=sfxL.map((v,i)=>v+ambL[i]),outR=sfxR.map((v,i)=>v+ambR[i]);
     protectStereo(outL,outR);
     // Measure the unscaled float mix on the limiter's oversampled timebase.
     const rawWav=join(tmpDir,"foley.wav");
@@ -848,18 +863,47 @@ try {
     // ordinary listening level. One gain for all of them keeps loud and soft as written.
     // Taps are all tip and little body: up to 9 dB of the tips may meet the limiter, a few
     // thousandths of the film. The rests between them stay as silent as they were.
-    const loud=spawnSync("ffmpeg",["-nostats","-i",rawWav,"-af","ebur128=framelog=quiet","-f","null","-"],{encoding:"utf8"}).stderr?.match(/Integrated loudness:\s+I:\s+(-?[\d.]+)/);
+    const heardAt=file=>Number(spawnSync("ffmpeg",["-nostats","-i",file,"-af","ebur128=framelog=quiet","-f","null","-"],{encoding:"utf8"}).stderr?.match(/Integrated loudness:\s+I:\s+(-?[\d.]+)/)?.[1]??-70);
     // A scored film lives on the gap between light and heavy, so its tips were shaved one by one already.
     // Only a quiet film still meets the limiter here, and then just its thinnest clicks.
-    const acts=expandEvents(spec.events).some(e=>e.role!=="ambience"),aim=opts.lufs!=null?targetLufs:weighted?-20:-18,inputLufs=loud?Number(loud[1]):-70;
+    const acts=expandEvents(spec.events).some(e=>e.role!=="ambience"),aim=opts.lufs!=null?targetLufs:weighted?-20:-18,inputLufs=heardAt(rawWav);
     const gainDb=acts&&inputTruePeakDb> -60&&inputLufs> -69
       ?Math.min(aim-inputLufs,(weighted?4:6.5)-inputTruePeakDb):Math.min(0,-3.5-inputTruePeakDb);
     const scale=10**(gainDb/20);
-    execFileSync("ffmpeg", [
-      "-y", "-v", "error", "-i", rawWav,
-      "-af", `aresample=192000:osf=flt,volume=${gainDb}dB,alimiter=limit=0.75:level=disabled:attack=2:release=40:latency=1,aresample=48000,apad,atrim=end_sample=${nSamples}`,
-      "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", outAbs,
+    const master=(wav,lift,out)=>execFileSync("ffmpeg", [
+      "-y", "-v", "error", "-i", wav,
+      "-af", `aresample=192000:osf=flt,volume=${gainDb}dB,alimiter=limit=0.75:level=disabled:attack=2:release=40:latency=1${lift?`,volume=${lift}dB,alimiter=limit=0.82:level=disabled:attack=1:release=15:latency=1`:""},aresample=48000,apad,atrim=end_sample=${nSamples}`,
+      "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", out,
     ]);
+    master(rawWav,0,outAbs);
+    // Then the whole comes up a little more, with a soft hold on the tips that no longer fit. Do not shave
+    // sounds one by one and make up the level: keys turn hard and the light ones crowd the heavy ones.
+    const room=acts&&inputLufs> -69?Math.min(3,targetLufs-heardAt(outAbs)):0,lift=room>.3?room:0;
+    if(lift){
+      const read=file=>{const x=audio.decode(file,2),l=new Float32Array(x.length>>1),r=l.slice();for(let i=0;i<l.length;i++){l[i]=x[2*i];r[i]=x[2*i+1]}return [l,r]};
+      const lifted=join(tmpDir,"lifted.wav"),was=read(outAbs);master(rawWav,lift,lifted);
+      const now=read(lifted),rise=parts.map(p=>{const old=cueGroups.loudest(was,p.from,p.to);return old>-60?{old,up:cueGroups.loudest(now,p.from,p.to)-old}:null});
+      // A whoosh has no tip and would take the whole lift and boom. Nothing rises much more than the usual
+      // sound did, nor more than the heavy ones could.
+      const known=rise.filter(Boolean),ups=known.map(v=>v.up).sort((x,y)=>x-y),top=[...known].sort((x,y)=>y.old-x.old).slice(0,Math.ceil(known.length/3));
+      const usual=known.length?Math.min(ups[ups.length>>1],top.reduce((n,v)=>n+v.up,0)/top.length):lift,most=usual+.4;
+      const l=sfxL.slice(),r=sfxR.slice(),bed=10**(Math.min(0,most-lift)/20);
+      parts.forEach((p,j)=>{const over=(rise[j]?.up??usual)-most;if(!(over>.1))return;const k=10**(-over/20)-1;for(let i=0;i<p.l.length;i++){l[p.a+i]+=p.l[i]*k;r[p.a+i]+=p.r[i]*k}});
+      outL=l.map((v,i)=>v+ambL[i]*bed);outR=r.map((v,i)=>v+ambR[i]*bed);protectStereo(outL,outR);
+      const even=join(tmpDir,"even.wav");await writeWavF32(even,outL,outR);master(even,lift,outAbs);
+    }
+    // Sharp paper and keys can grow by 2 dB when the film's AAC is made. Try it, and turn the whole down until they fit.
+    let codecTrimDb=0;
+    if(lift){
+      const coded=join(tmpDir,"coded.m4a"),full=join(tmpDir,"full.wav");await copyFile(outAbs,full);
+      for(;;){
+        execFileSync("ffmpeg",["-y","-v","error","-i",outAbs,"-c:a","aac","-b:a","160k",coded]);
+        const tip=Number(spawnSync("ffmpeg",["-nostats","-i",coded,"-af","ebur128=peak=true:framelog=quiet","-f","null","-"],{encoding:"utf8"}).stderr?.match(/Peak:\s+(-?[\d.]+)/)?.[1]??-70);
+        if(tip<=-1.2||codecTrimDb<=-lift)break;
+        codecTrimDb-=.5;
+        execFileSync("ffmpeg",["-y","-v","error","-i",full,"-af",`volume=${codecTrimDb}dB`,"-c:a","pcm_s16le",outAbs]);
+      }
+    }
     console.log(JSON.stringify({
       ok: true,
       out: outAbs,
@@ -869,9 +913,9 @@ try {
       grooveSteps: 0,
       events: (spec.events || []).length,
       hasVo: false,
-      inputTruePeakDb,inputLufs,gainDb,
+      inputTruePeakDb,inputLufs,gainDb,liftDb:lift,codecTrimDb,
       peakScale: Number(scale.toFixed(3)),
-      targetTP: -2.5,
+      targetTP: lift?-1.7+codecTrimDb:-2.5,
     }));
   } else {
     // Combine groove + sfx cleanly (in --vo mode, duck groove deeply while keeping SFX articulate!)

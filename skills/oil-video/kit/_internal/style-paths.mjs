@@ -26,15 +26,17 @@ export function listStyles(){
   const seen=new Map();
   return findStyles().map(found=>{
     const {name,nameEn,aliases}=names(found.dir),s={...found,name,nameEn,aliases},used=seen.get(s.id);
-    if(!used){seen.set(s.id,s);return {...s,used:true}}
+    if(!used){seen.set(s.id,s);return {...s,used:true,...(s.from!=="自建"&&names(s.dir).byDefault?{default:true}:{})}}
     return {...s,used:false,same:content(used.dir)===content(s.dir)};
   });
 }
+// The look a film gets when nobody named one. Null when no such style is inside this edition.
+export const defaultStyle=()=>findStyles().find(s=>s.from!=="自建"&&names(s.dir).byDefault)?.dir??null;
 // What people call a style: its shown names, and older or everyday names it answers to.
 const plain=s=>String(s).toLowerCase().replace(/[\s「」"']/g,"").replace(/风格$/,"");
 function names(dir){
-  try{const {title,name,gallery:g={}}=JSON.parse(readFileSync(join(dir,"style.tokens.json"),"utf8"));
-    return {name:g.name??title??name,nameEn:g.nameEn,aliases:g.aliases??[],all:[g.name,g.nameEn,title,name,...(g.aliases??[])].filter(Boolean).map(plain)}}
+  try{const {title,name,isDefault,gallery:g={}}=JSON.parse(readFileSync(join(dir,"style.tokens.json"),"utf8"));
+    return {byDefault:isDefault===true,name:g.name??title??name,nameEn:g.nameEn,aliases:g.aliases??[],all:[g.name,g.nameEn,title,name,...(g.aliases??[])].filter(Boolean).map(plain)}}
   catch{return {all:[]}}
 }
 // Names that are no longer a style of their own. Asking for one is answered, not refused.
