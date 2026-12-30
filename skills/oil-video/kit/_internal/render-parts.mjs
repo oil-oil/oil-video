@@ -43,6 +43,7 @@ export function planParts(root,inputs,settings,changed,fresh){
   let previous,unsafe;
   for(const [i,p] of parts.entries()){
     p.target=assets.local(dir,i+".mp4","output");
+    p.fingerprint=key;
     p.samples=samples(p);
   }
   // The native image decoder can animate these formats without DOM changes.
@@ -141,7 +142,7 @@ export function planParts(root,inputs,settings,changed,fresh){
             }
             next=sample+1;
           }
-          if(candidate){p.path=p.target;p.sha256=old.sha256}
+          if(candidate){p.path=p.target;p.sha256=old.sha256;p.priorReview=old.review}
         }
       }));
       for(const check of checks)if(check.status==="rejected")throw check.reason;
@@ -159,7 +160,7 @@ export function planParts(root,inputs,settings,changed,fresh){
       const records=parts.map(p=>{
         const sha256=p.sha256??assets.hash(p.path);
         if(!p.sha256)tx.publish(p.path,p.target);
-        return {start:p.start,end:p.end,sha256};
+        return {start:p.start,end:p.end,sha256,review:p.review};
       });
       const tmp=tx.temp(index);
       writeFileSync(tmp,JSON.stringify({key,dependencies,parts:records,edges,frames,pictures,unsafe}));

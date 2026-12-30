@@ -12,9 +12,10 @@ function checkPlaceholder(p,st){
 const canonical=p=>process.platform==='darwin'?p.replace(/^\/(tmp|var)(?=\/|$)/,'/private/$1'):p;
 function local(base,file,kind='file'){
  const root=canonical(path.resolve(base)),full=canonical(path.resolve(base,file)),rel=path.relative(root,full);
- if(forbidden.test(full)||rel==='..'||rel.startsWith('../'))throw Error('Outside local project');
+ const portable=path.sep==='/'?full:full.split(path.sep).join('/');
+ if(forbidden.test(portable)||path.isAbsolute(rel)||rel==='..'||rel.startsWith('..'+path.sep))throw Error('Outside local project');
  let p=path.parse(full).root,dev;
- for(const part of full.slice(p.length).split('/').filter(Boolean)){
+ for(const part of full.slice(p.length).split(path.sep).filter(Boolean)){
   p=path.join(p,part);
   const st=fs.lstatSync(p,{throwIfNoEntry:false});
   if(!st&&kind==='mkdir'){
@@ -35,16 +36,24 @@ function local(base,file,kind='file'){
 // describe creation instead, so keep the full read there.
 const largeFiles=new Map();
 const identity=s=>[s.dev,s.ino,s.birthtimeNs,s.size,s.mtimeNs,s.ctimeNs].join('/');
+// Some Windows Node versions report dev=0 for stat(path), while fstat
+// returns the volume ID. Reopen the path for each snapshot, keeping all
+// identity fields and detecting both replacement and in-place modification.
+function pathStat(p){
+ if(process.platform!=='win32')return fs.statSync(p,{bigint:true});
+ const fd=fs.openSync(p,'r');
+ try{return fs.fstatSync(fd,{bigint:true})}finally{fs.closeSync(fd)}
+}
 function hash(p){
  if(typeof p==="string")p=canonical(path.resolve(p));
- const before=fs.statSync(p,{bigint:true});
+ const before=pathStat(p);
  const reuse=before.size>=4194304n&&process.platform!=='win32'&&before.ino&&before.ctimeNs;
  const key=identity(before);
  if(reuse&&largeFiles.get(p)?.key===key)return largeFiles.get(p).digest;
  const h=crypto.createHash('sha256'),buf=Buffer.allocUnsafe(reuse?1024*1024:65536),fd=fs.openSync(p,'r');
  try{
   for(let n;(n=fs.readSync(fd,buf));)h.update(buf.subarray(0,n));
-  if(key!==identity(fs.fstatSync(fd,{bigint:true}))||key!==identity(fs.statSync(p,{bigint:true})))
+  if(key!==identity(fs.fstatSync(fd,{bigint:true}))||key!==identity(pathStat(p)))
    throw Error('File changed while hashing: '+p);
   const digest=h.digest('hex');
   if(reuse)largeFiles.set(p,{key,digest});

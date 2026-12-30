@@ -35,6 +35,9 @@ export async function launchMutedChrome(errors = [],{mediaChecks=false,reference
     exe,
     [
       "--headless=new",
+      // On headless Windows the D3D compositor can return a white surface
+      // over live WebGL. Keep the GPU for drawing, read back in software.
+      ...(process.platform==="win32"?["--disable-gpu-compositing"]:[]),
       // Frame-driven exports use the authored clock, not the display refresh
       // rate. Keep the real compositor, media waits and both refresh callbacks.
       ...(offlineFrames?["--disable-frame-rate-limit","--disable-gpu-vsync"]:[]),

@@ -2,6 +2,9 @@ import {randomUUID} from "node:crypto";
 import {closeSync,openSync,renameSync,rmSync,existsSync,copyFileSync,constants} from "node:fs";
 import {join,dirname,extname,basename} from "node:path";
 import assets from "./local-assets.cjs";
+import patientKit from "./patient.cjs";
+// A just-stopped Windows encoder may still hold the temporary MP4.
+const remove=process.platform==="win32"?patientKit.patient(rmSync):rmSync;
 // The orchestrator uses process.exit for child failures. Roll back synchronously.
 export function transaction(){
   const temps=new Set(),backups=new Map();
@@ -26,10 +29,10 @@ export function transaction(){
   function close(){
     for(const [target,copy] of backups){
       if(copy)renameSync(copy,target);
-      else rmSync(target,{force:true});
+      else remove(target,{force:true});
     }
     backups.clear();
-    for(const path of temps)rmSync(path,{force:true});
+    for(const path of temps)remove(path,{force:true});
     temps.clear();
     process.off("exit",close);
   }

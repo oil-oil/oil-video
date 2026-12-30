@@ -40,6 +40,8 @@ const path = [{t:0, x:120, y:240}, {t:1.5, target:button, rx:.8, click:true}]
 
 ## 指针、抓取与无限画布
 
+同一张无边画布上从一幕走到另一幕，默认让鼠标先移到空处，按下抓住，再带着画布一起走。用同一个接触点算鼠标和画布的位置，按住时手下那一点不滑开。临近落点松手，画布顺势减速停稳，光标再去下一个目标。抓不到底就松开换手，别把指针拖出屏幕再突然送回来。用现成的 `createGrabCamera` 和 `attachCursor`，连看起抓、途中和松手几帧。切到另一个时空或只想突出局部时，按叙事选切镜或推近，不硬加拖拽。
+
 普通移动可用 `cursor.follow(points,t,{autoSmooth:true,maxPeakSpeed:2600})` 借用空闲时间。固定时刻和点击保持不动。点击默认锁定 130 ms，长按可用 `hold` 或 `lockUntil`。优先用纯函数 `targetAt(t)` 描述移动目标。通过 `schedule.stops` 共享点击时刻，查看 `schedule.unverified` 和 `conflicts[].missingMs`。冲突时请延后下一次点击，切勿提前抢走上一次点击。相机接管时共享同一份 `schedule`。检查 `camera.preflight().conflicts`，按 `earliest` 延后接管，遇到 `grab-offscreen` 时拆分长拖或增加惯性。拖拽在抓取区间内先保持 50 ms 静止，再发力滑停，`grabDur` 须大于 0.05 秒。默认从远侧起抓，含静握在内抓取 0.54 秒，目标实拉 86%，余程收刹 0.16 秒。长拖会按可用空间调整比例和分时，需要保持实拉比例或出现二次加速时请拆拖换手。`grabScreenFrom:[x,y]` 是避障首选点，配合 `avoidCollision:false` 可固定坐标，仍须检查越界。
 
 - **统一 OS 光标家族、现场编辑与无限画布原语（`OilKit.canvas`、`OilKit.authoring`、`OilKit.sketch`）**

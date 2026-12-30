@@ -2,6 +2,8 @@
 import {configure,ready,cadence} from "./render-context.mjs";
 import {buildProfile,profileText} from "./render-profile.mjs";
 import {samplePeaks} from "./render-samples.mjs";
+import {reviewer} from "./render-review.mjs";
+import {layerProject,layerParts,layerPipe} from "./render-layers.mjs";
 import {planParts} from "./render-parts.mjs";
 import {installProof} from "./render-proof.mjs";
 import {canvasPipe,installCanvasRead} from "./render-canvas.mjs";
@@ -66,6 +68,7 @@ const { values: opts, positionals: [dir] } = parseArgs({
     "double-raf": { type: "boolean" },
     "offline-flat": { type: "boolean" },
     "cursor-edges": { type: "boolean" },
+    "segment-review":{type:"boolean"},
     reuse:{type:"boolean"},changed:{type:"string"},fresh:{type:"boolean"},
     host:{type:"string"},"host-box":{type:"string"},"host-mask":{type:"string"},
     "4k":{type:"boolean"},
@@ -105,6 +108,7 @@ if (opts.help) {
     "  --double-raf       Always wait for two refreshes, including opted-in synchronous pages\n" +
     "  --offline-flat     Uncap refresh for synchronous HTML/SVG exports. Stop on ineligible frames\n" +
     "  --reuse            Also cache full clips shorter than four seconds\n" +
+    "  --segment-review   Check each encoded segment during a full export (automatic for layer projects)\n" +
     "  --changed 2..4     Always redraw this interval, verify all others\n" +
     "  --fresh            Redraw every section with the same encoding boundaries\n" +
     "  --host file        Overlay presenter video during encoding [--host-box x,y,w,h] [--host-mask mask.png]\n" +
@@ -126,7 +130,7 @@ if(dir&&!opts.export&&!opts.draft&&!opts.serve&&!opts.inspect&&!opts.smoke&&!opt
 const offlineFlat=!!opts["offline-flat"];
 if(offlineFlat&&(!opts.export||opts.draft||opts["double-raf"]||opts["jpeg-pipe"]||opts.inspect||opts.smoke||opts.serve||opts.sheet||opts.still!=null))
   throw Error("--offline-flat requires a PNG --export without --double-raf");
-const reuse=opts.reuse||opts.changed!=null||opts.fresh;
+const reuse=opts["segment-review"]||opts.reuse||opts.changed!=null||opts.fresh;
 const cacheable=(opts.export||opts.draft)&&!opts.profile&&!opts.range&&!opts["range-frames"]&&Number(opts.slow)===1;
 if(reuse&&!cacheable)
   throw Error("--reuse and --changed require a full --export without --profile, --range or --slow");
@@ -309,10 +313,11 @@ async function buildPreviewHtml(entry, w, h, fps) {
 
 const canvas=process.platform==="darwin"&&opts.export&&!isDraft&&!offlineFlat&&!opts["png-pipe"]&&!opts["jpeg-pipe"]
   &&scale===1&&Number(opts.dsf??1)===1&&W*H<=1920*1080?canvasPipe(W,H):null;
+let tilePipe;
 const server = createServer(async (req, res) => {
   try {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
-    if(canvas?.accept(req,res,pathname))return;
+    if(tilePipe?.accept(req,res,pathname)||canvas?.accept(req,res,pathname))return;
     if (pathname === "/favicon.ico") {
       res.writeHead(204);
       res.end();
@@ -419,11 +424,18 @@ let muxMs=0;
 const renderRangeToFile=options=>encodeFrames({...options,
   fpsNum,fpsDen,meta,range,first,SLOW,isDraft,CRF,host,cache,profile:profileClock});
 
-let fallback;
+let fallback,layerFallback;
 try{
   for(;;){
     try{await render();break}
     catch(error){
+      if(error.retryLayers&&!opts["png-pipe"]&&!errors.length){
+        opts["png-pipe"]=true;
+        layerFallback=error.message.slice(0,240);
+        console.error("分层出画失败，改用整屏截图重画。"+layerFallback);
+        cache=null;
+        continue;
+      }
       if(!error.retrySingle||fallback||errors.length)throw error;
       fallback=error.message.slice(0,240);
       console.error("并行渲染失败，关闭各路后从头单路重试。"+fallback);
@@ -434,15 +446,18 @@ try{
 }finally{server.close()}
 
 async function render(){
-profileClock={t0,flushMs:[]};
-let parallel=false;
+const stages={frameMs:0,pipeMs:0,flushMs:0,bytes:0,frames:0};
+profileClock={t0,flushMs:[],stages};
+let parallel=false,review,reviewing,closing;
 const tx=transaction();
 const openBrowsers = [];
 try {
+  tilePipe=layerPipe();
   const dsf=Number(opts.dsf??(isDraft?.5:scale));
   const primary = await openPreparedBrowser({ dsf, probeWebgl: !!(opts.export || isDraft) });
   openBrowsers.push(primary.browser);
   const { duration, webglRenderer, snapAt } = primary;
+  stages.primaryMs=performance.now()-t0;
   if(range&&(!(first<last)||last>Math.round(duration*FPS)||!Number.isSafeInteger(last+offset)))throw Error("Frame range outside timeline");
   const webglWarning = webglRenderer && /swiftshader/i.test(webglRenderer)
     ? `WebGL fell back to CPU SwiftShader (${webglRenderer}); 3D export may be slow`
@@ -549,15 +564,20 @@ try {
 
     const reqWorkers=fallback?1:jobLimit(Number(requested??(totalFrames>=120?4:1)),Math.max(W*H*dsf*dsf,outW*outH));
     const cursorEdges=opts["cursor-edges"]?{}:undefined;
-    cache=cacheable&&(reuse||duration>=4)?planParts(root,inputs,{entry:opts.entry,duration,totalFrames,fps:FPS,fpsNum,fpsDen,offset,host,edges:!!cursorEdges,
-      W,H,dsf,outW,outH,crf:CRF,usePngPipe,draft:isDraft,workers:reqWorkers,doubleRaf:!!opts["double-raf"],offlineFlat,chrome:await primary.browser.call("Browser.getVersion")},opts.changed,opts.fresh):null;
+    const settings={entry:opts.entry,duration,totalFrames,fps:FPS,fpsNum,fpsDen,offset,host,edges:!!cursorEdges,
+      W,H,dsf,outW,outH,crf:CRF,usePngPipe,draft:isDraft,workers:reqWorkers,doubleRaf:!!opts["double-raf"],offlineFlat,chrome:await primary.browser.call("Browser.getVersion")};
+    const project=cacheable&&!offlineFlat&&inputs.has("/__kit__/templates/layers.js")&&
+      !await primary.browser.evaluate("window.__oilLiveLayer")&&layerProject(root,inputs,settings);
+    cache=project?await layerParts(root,inputs,settings,project,primary,opts.changed,opts.fresh,!!opts["png-pipe"]):
+      cacheable&&(reuse||duration>=4)?planParts(root,inputs,settings,opts.changed,opts.fresh):null;
     const workerLimit=Math.min(reqWorkers,Math.max(1,Math.floor(totalFrames/30)));
-    const bind=prep=>prep.browser.evaluate("window.__oilFiles="+JSON.stringify(cache.files)+";window.__oilChangedMedia="+JSON.stringify(cache.changedMedia)+";true");
+    const bind=prep=>cache.layered?(cache.reference?null:
+      prep.layerFrame=tilePipe.renderer(prep,new URL(pageUrl).origin,cache)):prep.browser.evaluate("window.__oilFiles="+JSON.stringify(cache.files)+";window.__oilChangedMedia="+JSON.stringify(cache.changedMedia)+";true");
     if(cache)await bind(primary);
     // Keep the original worker/encoding boundaries on unsupported pages.
-    const unsupported=cache&&await primary.browser.evaluate("window.__oilState(true).then(row=>row.why||null)");
-    if(unsupported&&!opts.reuse&&opts.changed==null)cache=null;
-    if(cache){
+    const unsupported=cache&&!cache.layered&&await primary.browser.evaluate("window.__oilState(true).then(row=>row.why||null)");
+    if(unsupported&&!opts.reuse&&opts.changed==null&&!opts["segment-review"])cache=null;
+    if(cache&&!cache.layered){
       const started=performance.now(),checks=[],issues=[];
       try{
         if(unsupported||cache.unsupported)throw Error(unsupported||cache.unsupported);
@@ -575,6 +595,10 @@ try {
       finally{await Promise.all(checks.map(p=>p.browser.close().catch(()=>{})))}
       cache.summary.checkMs=Math.round(performance.now()-started);
       console.error("复用 "+cache.summary.reused+"/"+cache.summary.parts+" 截，实截核对 "+cache.summary.checkedPictures+" 帧。"+(cache.summary.reason||""));
+    }
+    if(cache&&(cache.layered||opts["segment-review"])){
+      review=reviewer(cache,settings);
+      for(const p of cache.parts)if(p.path)review.submit(p);
     }
     const lanes=cache?Math.min(workerLimit,cache.parts.length):workerLimit;
     const jobs=Array.from({length:lanes},(_,i)=>i).filter(i=>!cache||cache.parts.some((p,k)=>k%lanes===i&&!p.path));
@@ -633,6 +657,7 @@ try {
           for(let i=lane;i<=last;i+=lanes){
             const p=parts[i];
             if(p.path){
+              if(cache.layered)continue;
               // Keep the same history for the next edited scene as in a
               // cold export, even with several interleaved browser workers.
               for(let a=p.start;a<p.end;a+=25){
@@ -649,7 +674,11 @@ try {
             const result=await renderRangeToFile({
               prepared:prep,cursorEdges,totalFrames,frameStart:p.start,frameEnd:p.end,startT,endT,usePngPipe,outW,outH,
               audioPath:null,audioStartT:0,targetPath:p.path,onProgress:bumpProgress,collectProfile:!!opts.profile,
+              // The shard directory is private and removed in finally. A
+              // lane can reuse this path only after its last FFmpeg exited.
+              plateFile:join(segTmp,"plate-"+lane+".rgba"),
             });
+            review?.submit(p);
             for(const row of result)rows.push(row);
           }
           return rows;
@@ -660,6 +689,13 @@ try {
         const results=shards.map(x=>x.value);
         if (opts.profile) allFrameTimes = results.flat();
 
+        // Only the immutable layer entry can release its browsers early.
+        // Mux to the private transaction while the last reviews drain. No
+        // publication until all reviews and final stream checks succeed.
+        if(cache?.layered&&!opts.profile){
+          reviewing=review.finish();
+          reviewing.catch(()=>{});
+        }else await review?.finish();
         const listFile = join(segTmp, "concat.txt");
         // Use integer frame boundaries. MP4 segment durations are rounded
         // to milliseconds and would otherwise accumulate a PTS offset.
@@ -671,7 +707,7 @@ try {
           const micros=i=>Math.round(i*fpsDen/fpsNum*1e6);
           return "file "+"'"+p.replaceAll("'","'\\''")+"'"+"\nduration "+((micros(end)-micros(start))/1e6).toFixed(6);
         }).join("\n")+"\n");
-        const muxArgs = ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", listFile];
+        const muxArgs = ["-y", "-v", "error", "-f", "concat", "-safe", "0", ...(review?["-auto_convert","0"]:[]), "-i", listFile];
         if (audioAbs) {
           if (startT > 0) muxArgs.push("-ss", startT.toFixed(4));
           muxArgs.push("-i", audioAbs);
@@ -684,9 +720,9 @@ try {
           muxArgs.push("-an");
         }
         muxArgs.push(outPath);
-        const muxStart=opts.profile&&performance.now();
+        const muxStart=performance.now();
         execFileSync("ffmpeg", muxArgs);
-        if(opts.profile)muxMs=performance.now()-muxStart;
+        muxMs=performance.now()-muxStart;
       } finally {
         await rm(segTmp, { recursive: true, force: true });
       }
@@ -694,18 +730,31 @@ try {
 
     await Promise.all(openBrowsers.map(browser=>browser.flushNetwork()));
     if(errors.length)throw Error(errors.join("\n"));
-    if(parallel||cache)verifyStream(outPath,totalFrames,fpsNum,fpsDen);
+    const upscaled=scale===2?await resolutionWarnings(openBrowsers,inputs,root,host):[];
+    const exportId=randomUUID();
+    let snapshot;
+    if(reviewing){
+      snapshot=await manifestKit.manifest(root,openBrowsers,{exportId});
+      closing=Promise.all(openBrowsers.splice(0).map(b=>b.close().catch(()=>{})));
+      const waitStart=performance.now();
+      await reviewing;
+      cache.summary.review.waitMs=performance.now()-waitStart;
+    }
+    const probeStart=performance.now();
+    if(review)review.verify(verifyStream(outPath,totalFrames,fpsNum,fpsDen,true),outPath,!!audioAbs);
+    else if(parallel||cache)verifyStream(outPath,totalFrames,fpsNum,fpsDen);
     else{
       const decoded=Number(execFileSync("ffprobe",["-v","error","-select_streams","v:0","-show_entries","stream=nb_frames","-of","csv=p=0",outPath]));
       if(decoded!==totalFrames)throw Error("Incomplete render "+decoded+"/"+totalFrames);
     }
+    stages.verifyMs=performance.now()-probeStart;stages.muxMs=muxMs;
     parallel=false;
     checkHost(host);
-    const upscaled=scale===2?await resolutionWarnings(openBrowsers,inputs,root,host):[];
     for(const r of upscaled)console.error("素材可能放大 "+r.file+" "+r.selector+" "+r.at+" 秒，原图 "+r.source.join("×")+"，显示框 "+r.box.join("×")+"，约 "+r.scale+" 倍");
     const dependencies=verifyInputs(root,inputs);
     const signature=inputSignature(root,opts.entry,[...inputs]);
-    const manifest=await manifestKit.manifest(root,openBrowsers,{dependencies,signature,entry:opts.entry,dsf,stageWidth:W,stageHeight:H,start:startT,end:endT,slow:SLOW,fps:FPS,width:outW,height:outH,output:destination,exportId:randomUUID(),sha256:assets.hash(outPath),frames:totalFrames,fpsNum,fpsDen,globalFrameStart:offset+Math.round(startT*FPS)});
+    const timeMap={dependencies,signature,entry:opts.entry,dsf,stageWidth:W,stageHeight:H,start:startT,end:endT,slow:SLOW,fps:FPS,width:outW,height:outH,output:destination,exportId,sha256:assets.hash(outPath),frames:totalFrames,fpsNum,fpsDen,globalFrameStart:offset+Math.round(startT*FPS)};
+    const manifest=snapshot?{...snapshot,timeMap}:await manifestKit.manifest(root,openBrowsers,timeMap);
     if(!diagnoseOnly){
       cache?.stage(tx,dependencies,cursorEdges);
       assets.local(root,"out","mkdir");
@@ -746,8 +795,9 @@ try {
       height: outH,
       viewport: `${W}x${H}`,
       dsf,
-      workers: numWorkers,reusedCanvasFrames,
+      workers: numWorkers,reusedCanvasFrames,stages,
       ...(fallback?{fallback}:{}),
+      ...(layerFallback?{layerFallback}:{}),
       ...(primary.preload?.files?{preload:primary.preload}:{}),
       ...(cache?{segments:cache.summary}:{}),
       ...(host?{host:{box:host.box,sha256:host.sha256,maskSha256:host.maskSha256}}:{}),
@@ -755,7 +805,7 @@ try {
       fps: FPS,
       crf: CRF,
       slow: SLOW,
-      pipe: usePngPipe ? "png" : "jpeg",
+      pipe: primary.layerFrame?"rgba":usePngPipe ? "png" : "jpeg",
       ...(offlineFlat?{offlineFlat:true}:{}),
       frames: totalFrames,fpsNum,fpsDen,globalFrameStart:offset+Math.round(startT*FPS),
       durationSec: Number((totalFrames / FPS).toFixed(3)),
@@ -773,7 +823,9 @@ try {
   if(parallel&&laneFailure(error))error.retrySingle=true;
   throw error;
 } finally {
-  tx.close();
-  await Promise.all(openBrowsers.map((b) => b.close().catch(() => {})));
+  await review?.close();
+  await closing;
+  try{tx.close()}
+  finally{await Promise.all(openBrowsers.map((b) => b.close().catch(() => {})))}
 }
 }

@@ -39,17 +39,22 @@ export function laneFailure(e){
     ||["EAGAIN","ENOMEM","EMFILE","ENFILE","EPIPE"].includes(e?.code);
 }
 
-export function verifyStream(file,count,num,den){
+export function verifyStream(file,count,num,den,proof=false){
   // Packets arrive in decode order with B frames. Check the complete set
   // of presentation timestamps against the frame clock, in integer ticks.
-  const data=JSON.parse(execFileSync("ffprobe",["-v","error","-select_streams","v:0","-show_entries",
-    "stream=time_base,nb_frames,color_space,color_transfer,color_primaries,color_range:packet=pts","-of","json",file],
+  const data=JSON.parse(execFileSync("ffprobe",["-v","error","-select_streams","v:0",...(proof?["-show_data_hash","sha256"]:[]),"-show_entries",
+    "stream=time_base,nb_frames,duration_ts,color_space,color_transfer,color_primaries,color_range,extradata_hash,pix_fmt:packet=pts,data_hash","-of","json",file],
     {encoding:"utf8",maxBuffer:128*1024*1024}));
   const v=data.streams[0],pts=(data.packets??[]).map(p=>Number(p.pts)).sort((a,b)=>a-b);
   const [a,b]=(v?.time_base??"").split("/").map(Number);
   const step=den*b/(num*a);
   if(!v||v.nb_frames!=count||pts.length!==count||!(step>=1)||!Number.isFinite(step)||
+    (proof&&Number(v.duration_ts)!==Math.round(count*step))||
     pts.some((t,i)=>!Number.isSafeInteger(t)||t!==Math.round(i*step))||
-    [v.color_space,v.color_transfer,v.color_primaries].some(tag=>tag!=="bt709")||v.color_range!=="tv")
+    [v.color_space,v.color_transfer,v.color_primaries].some(tag=>tag!=="bt709")||v.color_range!=="tv"||v.pix_fmt!=="yuv420p")
     throw Error("Frame stream mismatch: expected "+count+" BT.709 frames at "+num+"/"+den);
+  if(proof){
+    if(!v.extradata_hash||data.packets.some(p=>!p.data_hash))throw Error("Missing compressed stream evidence");
+    return {codec:v.extradata_hash,packets:data.packets.map(p=>({index:Math.round(p.pts/step),data_hash:p.data_hash}))};
+  }
 }

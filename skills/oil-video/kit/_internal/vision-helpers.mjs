@@ -1,7 +1,7 @@
 // Cached native macOS Vision helpers (OCR readability + Face screening) with graceful non-macOS fallback.
 // Zero third-party dependencies: compiles tiny Swift CLIs once into os.tmpdir().
 import {execFileSync} from "./run.cjs";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -156,7 +156,7 @@ async function ensureSwiftBin(name, source) {
   const binPath = join(tmpdir(), `oil-video-vision-${name}-${createHash("sha256").update(source).digest("hex").slice(0, 10)}`);
   if (existsSync(binPath)) return { ok: true, binPath };
   // 同时跑几条命令时各编各的，编好再换上名字
-  const mine = `${binPath}-${process.pid}`, srcPath = `${mine}.swift`;
+  const mine = `${binPath}-${process.pid}-${randomUUID()}`, srcPath = `${mine}.swift`;
   try {
     await writeFile(srcPath, source, "utf8");
     execFileSync("swiftc", ["-O", srcPath, "-o", mine], { stdio: "pipe" });
