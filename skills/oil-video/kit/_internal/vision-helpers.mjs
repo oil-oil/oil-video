@@ -1,11 +1,10 @@
 // Cached native macOS Vision helpers (OCR readability + Face screening) with graceful non-macOS fallback.
-// Zero third-party dependencies: compiles tiny Swift CLIs once into os.tmpdir().
+// Keep compiled CLIs in the user's cache. Temporary files never become cache hits.
 import {execFileSync} from "./run.cjs";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { rename, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
+import { homedir, tmpdir } from "node:os";
 
 const OCR_SWIFT = `
 import Foundation
@@ -153,19 +152,40 @@ async function ensureSwiftBin(name, source) {
     subject: "自动抠主体需要 macOS 14 或更高版本",
   }[name] };
   if (process.platform !== "darwin") return { ok: false, reason: `macOS Vision unavailable on ${process.platform}` };
-  const binPath = join(tmpdir(), `oil-video-vision-${name}-${createHash("sha256").update(source).digest("hex").slice(0, 10)}`);
-  if (existsSync(binPath)) return { ok: true, binPath };
-  // 同时跑几条命令时各编各的，编好再换上名字
-  const mine = `${binPath}-${process.pid}-${randomUUID()}`, srcPath = `${mine}.swift`;
+  const file = `oil-video-vision-${name}-${createHash("sha256").update(source).digest("hex").slice(0, 10)}`;
+  const temp = tmpdir();
   try {
-    await writeFile(srcPath, source, "utf8");
-    execFileSync("swiftc", ["-O", srcPath, "-o", mine], { stdio: "pipe" });
+    const home = homedir();
+    if (isAbsolute(home) && home !== "/") {
+      const dir = join(home, "Library", "Caches", "oil-video");
+      await mkdir(dir, { recursive: true, mode: 0o700 });
+      return await cachedSwiftBin(dir, file, source);
+    }
+  } catch { /* Read-only or unavailable user cache. */ }
+  try {
+    return await cachedSwiftBin(temp, file, source);
+  } catch (err) {
+    return { ok: false, reason: `Vision cache unavailable: ${err.message}` };
+  }
+}
+
+async function cachedSwiftBin(dir, file, source) {
+  const binPath = join(dir, file);
+  const hit = await lstat(binPath).catch(() => null);
+  if (hit?.isFile() && hit.uid === process.getuid() && hit.size && (hit.mode & 0o100)) return { ok: true, binPath };
+  // Parallel processes publish only complete binaries, on the same filesystem.
+  const mine = `${binPath}-${process.pid}-${randomUUID()}`, srcPath = `${mine}.swift`;
+  await writeFile(srcPath, source, { flag: "wx" });
+  try {
+    try {
+      execFileSync("swiftc", ["-O", srcPath, "-o", mine], { stdio: "pipe" });
+    } catch (err) {
+      return { ok: false, reason: err.code === "ENOENT" ? "没有 swiftc，装 Xcode 命令行工具：xcode-select --install" : `swiftc compile failed: ${err.message}` };
+    }
     await rename(mine, binPath);
     return { ok: true, binPath };
-  } catch (err) {
-    return { ok: false, reason: err.code === "ENOENT" ? "没有 swiftc，装 Xcode 命令行工具：xcode-select --install" : `swiftc compile failed: ${err.message}` };
   } finally {
-    await rm(srcPath, { force: true });
+    for (const path of [srcPath, mine]) await rm(path, { force: true }).catch(() => {});
   }
 }
 

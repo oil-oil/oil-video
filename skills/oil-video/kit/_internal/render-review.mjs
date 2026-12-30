@@ -26,6 +26,8 @@ async function review({file,start,end,settings,cues},dir){
   const began=now(),sha256=assets.hash(file);
   const {packets,codec}=verifyStream(file,count,fpsNum,fpsDen,true);
   const probeMs=now()-began;
+  const result={start,end,sha256,codec,packetKey:packetKey(packets,0)};
+  if(!workerData.full)return {...result,times:{probeMs,decodeMs:0,ocrMs:0,ms:now()-began}};
   const samples=new Set(cues.map(c=>Math.floor((Math.max(c.start,start)+Math.min(c.end,end)-1)/2)));
   for(let i=start;i<end;i++)if(i===start||Math.floor(i/fps)!==Math.floor((i-1)/fps))samples.add(i);
   const frames=[...samples].sort((a,b)=>a-b);
@@ -60,8 +62,7 @@ async function review({file,start,end,settings,cues},dir){
     if(d>35)jumps.push(start+i);
     if(d<.02)held++;
   }
-  const result={start,end,sha256,codec,packetKey:packetKey(packets,0),
-    first:thumb(0).toString("base64"),last:thumb(count-1).toString("base64"),held,jumps,peak};
+  Object.assign(result,{first:thumb(0).toString("base64"),last:thumb(count-1).toString("base64"),held,jumps,peak});
   if(host){
     const rows=readFileSync(join(dir,"person.log"),"utf8").trim().split("\n");
     const scores=rows.map(line=>line.match(/psnr_y:([^ ]+)/)?.[1]).map(x=>x==="inf"?Infinity:Number(x));
@@ -99,18 +100,18 @@ async function review({file,start,end,settings,cues},dir){
 if(workerData?.oilSegmentReviewer){
   // The parent sends the next item only after this one resolves.
   parentPort.on("message",async item=>{
-    const dir=mkdtempSync(join(tmpdir(),"oil-review-"));
+    const dir=workerData.full?mkdtempSync(join(tmpdir(),"oil-review-")):null;
     try{parentPort.postMessage({result:await review(item,dir)})}
     catch(e){parentPort.postMessage({error:e.stack})}
-    finally{rmSync(dir,{recursive:true,force:true})}
+    finally{if(dir)rmSync(dir,{recursive:true,force:true})}
   });
 }
 
-export function reviewer(cache,settings){
+export function reviewer(cache,settings,full){
   const {parts,project}=cache;
   const policy=hash([assets.hash(import.meta.filename),assets.hash(join(import.meta.dirname,"vision-helpers.mjs")),
     platform(),release(),execFileSync("ffprobe",["-version"],{encoding:"utf8"})]);
-  const summary={checked:0,reused:0,frames:0,presenterFrames:0,ocrSamples:0,ocrMissing:0,captionSamples:0,
+  const summary={mode:full?"full":"stream",checked:0,reused:0,frames:0,presenterFrames:0,ocrSamples:0,ocrMissing:0,captionSamples:0,
     inspectCaptions:[],inspectPresenter:[],jumps:[],held:0,probeMs:0,decodeMs:0,ocrMs:0,workMs:0};
   const theme=project?.plan.theme??{},bottom=1-(theme.bottom??settings.H*.05)/settings.H;
   const top=bottom-1.65*(theme.size??Math.max(12,Math.round(settings.H*.048)))/settings.H;
@@ -134,7 +135,7 @@ export function reviewer(cache,settings){
     return new Promise((resolve,reject)=>{
       lane.fail=reject;
       if(!lane.worker){
-        const worker=lane.worker=new Worker(new URL(import.meta.url),{workerData:{oilSegmentReviewer:true}});
+        const worker=lane.worker=new Worker(new URL(import.meta.url),{workerData:{oilSegmentReviewer:true,full}});
         worker.on("error",e=>lane.fail(e));
         worker.on("exit",code=>{if(code)lane.fail(Error("Segment reviewer stopped "+code))});
         summary.lanes++;
@@ -146,11 +147,12 @@ export function reviewer(cache,settings){
   function submit(p){
     const {start,end,priorReview}=p;
     const bind=r=>hash([policy,p.fingerprint,start,end,r]);
-    if(p.sha256&&priorReview?.data?.sha256===p.sha256&&priorReview.data.ocrSupported&&priorReview.binding===bind(priorReview.data)){
+    // A full review also proves the stream. Preserve it across ordinary exports.
+    if(p.sha256&&priorReview?.data?.sha256===p.sha256&&(!full||priorReview.data.ocrSupported)&&priorReview.binding===bind(priorReview.data)){
       p.review=priorReview;summary.reused++;return;
     }
     pending.push({submitted:now(),job:async lane=>{
-      const cues=(project?.plan.captions??[]).filter(c=>c.start<end&&c.end>start).map(c=>({...c,top,bottom}));
+      const cues=full?(project?.plan.captions??[]).filter(c=>c.start<end&&c.end>start).map(c=>({...c,top,bottom})):null;
       const data=await send(lane,{file:p.path,start,end,settings,cues});
       p.review={data,binding:bind(data)};
       summary.checked++;
@@ -165,17 +167,17 @@ export function reviewer(cache,settings){
     await Promise.all(lanes.map(l=>l.active));
     if(error)throw error;
     summary.tailMs=now()-start;
-    let last;
-    for(const p of parts){
-      const r=p.review.data;
+    for(const [i,p] of parts.entries()){
+      const r=p.review.data,last=parts[i-1]?.review.data;
       if(r.start!==p.start||r.end!==p.end||r.sha256!==assets.hash(p.path))throw Error("Segment changed during review");
+      if(last&&last.codec!==r.codec)throw Error("Incompatible segment headers");
+      summary.frames+=p.end-p.start;
+      if(!full)continue;
       if(last){
-        if(last.codec!==r.codec)throw Error("Incompatible segment headers");
         const d=distance(Buffer.from(last.last,"base64"),Buffer.from(r.first,"base64"));
         if(d>35)summary.jumps.push(r.start);
         if(d<.02)summary.held++;
       }
-      summary.frames+=p.end-p.start;
       summary.jumps.push(...r.jumps);summary.held+=r.held;
       summary.presenterFrames+=r.presenter?.frames??0;
       summary.inspectPresenter.push(...(r.presenter?.inspect??[]));
@@ -187,7 +189,6 @@ export function reviewer(cache,settings){
           if(!row.matched)summary.inspectCaptions.push(row.frame);
         }
       }
-      last=r;
     }
     cache.summary.review=summary;
   }

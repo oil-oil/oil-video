@@ -108,7 +108,7 @@ if (opts.help) {
     "  --double-raf       Always wait for two refreshes, including opted-in synchronous pages\n" +
     "  --offline-flat     Uncap refresh for synchronous HTML/SVG exports. Stop on ineligible frames\n" +
     "  --reuse            Also cache full clips shorter than four seconds\n" +
-    "  --segment-review   Check each encoded segment during a full export (automatic for layer projects)\n" +
+    "  --segment-review   Also decode segments and check motion, presenter and OCR during export\n" +
     "  --changed 2..4     Always redraw this interval, verify all others\n" +
     "  --fresh            Redraw every section with the same encoding boundaries\n" +
     "  --host file        Overlay presenter video during encoding [--host-box x,y,w,h] [--host-mask mask.png]\n" +
@@ -597,7 +597,7 @@ try {
       console.error("复用 "+cache.summary.reused+"/"+cache.summary.parts+" 截，实截核对 "+cache.summary.checkedPictures+" 帧。"+(cache.summary.reason||""));
     }
     if(cache&&(cache.layered||opts["segment-review"])){
-      review=reviewer(cache,settings);
+      review=reviewer(cache,settings,!!opts["segment-review"]);
       for(const p of cache.parts)if(p.path)review.submit(p);
     }
     const lanes=cache?Math.min(workerLimit,cache.parts.length):workerLimit;
