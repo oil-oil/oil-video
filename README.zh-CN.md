@@ -14,13 +14,13 @@
 
 给 Claude Code、Codex、Cursor 及任意兼容 `SKILL.md` 的 AI 助手用的开源动效视频 Skill。发一句需求、选一套风格，就能生成带配乐和动效的宣传片、产品演示和知识解说视频。免费版自带 **3 套风格**（MIT 许可可商用）；**Pro** 含**全部风格**（另加 **Notion 风格**、**复古 Windows 风格**、**意象 3D**、**Piko** 及后续更新）、口播自动配画面和字幕、自动粗剪，以及能反复用的素材库。
 
-**[免费风格](#免费版自带-3-套风格)** · **[快速开始](#快速开始)** · **[核心能力](#核心能力)** · **[免费版与 Pro](#免费版与-pro)** · **[官网](https://video.oiloil.org)**
+**[免费风格](#免费版自带-3-套风格)** · **[快速开始](#快速开始)** · **[核心能力](#核心能力)** · **[免费版与 Pro](#免费版与-pro)** · **[AI 动效视频风格库](https://video.oiloil.org/styles)** · **[Claude Code 动效视频指南](https://video.oiloil.org/guide/claude-code-motion-graphics)** · **[官网](https://video.oiloil.org)**
 
 ---
 
 ## 免费版自带 3 套风格
 
-在提示词里写上风格名即可使用；不指定风格时，AI 助手也能自由发挥。免费版自带 **3 套风格**（MIT 许可可商用）：
+在提示词里写上风格名即可使用；不指定风格时，AI 助手也能自由发挥。免费版自带 **3 套风格**（MIT 许可可商用，全部风格的动态实样与可复制提示词见 [Oil Video AI 动效视频风格库](https://video.oiloil.org/styles)）：
 
 ### 1. 无边白板（`freeform-canvas`）
 
@@ -80,6 +80,8 @@ npx skills add oil-oil/oil-video
   用 Oil Video 的 iOS 风格，做一条 12 秒的手机场景短片，演示滑动让 AI 代接陌生来电并自动回复快递。
   ```
 
+> **分步实操指南：** 了解怎么解决 AI 写动画常见的字太小、节奏太赶和像 PPT 问题，见 [不用 AE：用 Claude Code / Codex 做动效视频指南](https://video.oiloil.org/guide/claude-code-motion-graphics)。
+
 ### 运行环境
 
 需要 **Node.js**、**Chrome / Chromium**、**FFmpeg** 和 **ffprobe**（校验自建风格还需 **Ruby**）。已在 macOS 和 Windows 11 验证出片，Linux 待实机验证。详见[运行环境与依赖](skills/oil-video/README.md#兼容性与依赖)。
@@ -138,4 +140,4 @@ npx skills add oil-oil/oil-video
   - [*Madagascar’s southwestern coast along the Mozambique Channel*](https://images.nasa.gov/details/iss075e0085243) by NASA / Jessica Meir（`iss075e0085243`，NASA 公开素材，不代表 NASA 认可本产品）
 - 各风格完整样片照片清单（含 CC0 与公有领域素材）：[无边白板](skills/oil-video/styles/freeform-canvas/CREDITS.md) · [macOS 风格](skills/oil-video/styles/macos-desktop/CREDITS.md) · [iOS 风格](skills/oil-video/styles/ios-mobile/CREDITS.md)
 - 商标说明：macOS、iOS、Windows、Notion 仅用来说明画面对应的界面风格，Oil Video 与 Apple、Microsoft、Notion 无关。
-- 官网：[video.oiloil.org](https://video.oiloil.org)
+- 官网页面：[Oil Video 首页](https://video.oiloil.org) · [AI 动效视频风格库](https://video.oiloil.org/styles) · [Claude Code 动效视频指南](https://video.oiloil.org/guide/claude-code-motion-graphics)

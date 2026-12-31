@@ -5,22 +5,22 @@ English · [中文](README.zh-CN.md)
 </p>
 
 <p align="center">
-  <a href="https://video.oiloil.org">▶ Watch 40-second intro</a>
+  <a href="https://video.oiloil.org/en">▶ Watch 40-second intro</a>
 </p>
 
 # Oil Video
 
-[![GitHub Stars](https://img.shields.io/github/stars/oil-oil/oil-video?style=flat-square&color=0b0b0c)](https://github.com/oil-oil/oil-video/stargazers) [![License: MIT](https://img.shields.io/github/license/oil-oil/oil-video?style=flat-square&color=0077b6)](LICENSE) [![Website](https://img.shields.io/badge/website-video.oiloil.org-00c4ff?style=flat-square)](https://video.oiloil.org)
+[![GitHub Stars](https://img.shields.io/github/stars/oil-oil/oil-video?style=flat-square&color=0b0b0c)](https://github.com/oil-oil/oil-video/stargazers) [![License: MIT](https://img.shields.io/github/license/oil-oil/oil-video?style=flat-square&color=0077b6)](LICENSE) [![Website](https://img.shields.io/badge/website-video.oiloil.org-00c4ff?style=flat-square)](https://video.oiloil.org/en)
 
 A motion graphics video skill for Claude Code, Codex, Cursor, and other `SKILL.md`-compatible AI agents. Describe your video, pick a visual style, and generate promos, product demos, and explainers with sound. Free ships with **3 styles** (commercial use under MIT); **Pro** includes **all official styles** (adding **Notion Style**, **Retro Windows Style**, **Abstract 3D**, **Piko**, plus future updates), voiceover visuals with subtitles, auto rough-cut, and a reusable media library.
 
-**[Styles](#included-free-styles)** · **[Quick Start](#quick-start)** · **[Core Capabilities](#core-capabilities)** · **[Free vs. Pro](#free-vs-pro)** · **[Website](https://video.oiloil.org)**
+**[Styles](#included-free-styles)** · **[Quick Start](#quick-start)** · **[Core Capabilities](#core-capabilities)** · **[Free vs. Pro](#free-vs-pro)** · **[Live Style Gallery](https://video.oiloil.org/en/styles)** · **[Claude Code Motion Graphics Guide](https://video.oiloil.org/en/guide/claude-code-motion-graphics)** · **[Website](https://video.oiloil.org/en)**
 
 ---
 
 ## Included Free Styles
 
-Name any style below in your prompt to apply its visual look and motion—or leave the style open and let your agent decide. Free includes **3 styles** under MIT:
+Name any style below in your prompt to apply its visual look and motion—or leave the style open and let your agent decide. Free includes **3 styles** under MIT (preview every official style and copy ready-to-use prompts in the [AI Motion Graphics Styles Gallery](https://video.oiloil.org/en/styles)):
 
 ### 1. Infinite Whiteboard (`freeform-canvas`)
 
@@ -80,6 +80,8 @@ Clone this repository and copy the skill folders into your agent's skills direct
   Use Oil Video with iOS Style to make a 12-second mobile demo showing a swipe-to-answer AI call screen handling a delivery automatically.
   ```
 
+> **Step-by-step walkthrough:** See how to avoid tiny text, rushed cuts, and slide-like AI animations in the [Claude Code & Codex Motion Graphics Guide (No After Effects)](https://video.oiloil.org/en/guide/claude-code-motion-graphics).
+
 ### Requirements
 
 Requires **Node.js**, **Chrome / Chromium**, **FFmpeg**, and **ffprobe** (plus **Ruby** only for validating custom styles). Verified on macOS and Windows 11; Linux is not yet verified on real hardware. See [Environment & Dependencies](skills/oil-video/README.md#兼容性与依赖).
@@ -138,4 +140,4 @@ Includes commercially usable sound effects and music (CC0 1.0, no attribution re
   - [*Madagascar’s southwestern coast along the Mozambique Channel*](https://images.nasa.gov/details/iss075e0085243) by NASA / Jessica Meir (`iss075e0085243`, NASA public media; does not imply NASA endorsement)
 - Full per-style sample photo credits (including CC0 & public domain photos): [freeform-canvas](skills/oil-video/styles/freeform-canvas/CREDITS.md) · [macos-desktop](skills/oil-video/styles/macos-desktop/CREDITS.md) · [ios-mobile](skills/oil-video/styles/ios-mobile/CREDITS.md)
 - Trademark notice: macOS, iOS, Windows, and Notion are used purely to describe visual interface styles; Oil Video is not affiliated with Apple, Microsoft, or Notion.
-- Website: [video.oiloil.org](https://video.oiloil.org)
+- Official pages: [Oil Video Home](https://video.oiloil.org/en) · [AI Motion Graphics Styles Gallery](https://video.oiloil.org/en/styles) · [Claude Code Motion Graphics Guide](https://video.oiloil.org/en/guide/claude-code-motion-graphics)
