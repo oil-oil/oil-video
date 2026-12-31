@@ -15,11 +15,10 @@
 ```text
 <style-id>/
 ├── SKILL.md            # 独立子 Skill 入口（YAML frontmatter 声明 base_skill: oil-video-v2，metadata.version 与 style.tokens.json 的 version 一致）
-├── VIDEO_STYLE.md      # 视觉意图、适用场景、镜头动势和风格红线，精确参数留在下方 JSON
+├── VIDEO_STYLE.md      # 视觉意图、适用场景、镜头、留白、质感、手感和风格红线，精确参数留在下方 JSON
 ├── style.tokens.json   # 机器唯一真源（schemaVersion: 1，通过 node kit/oil.mjs style validate 校验）
 ├── preview.jpg         # 真实渲染/提取的代表预览图（宽 960px，严禁拿粗糙简笔画占位）
 ├── motion.js           # 这套风格自己的动作，自建风格可以没有。用 style use 写进工程，页面里从 OilKit.styled 调用
-├── signature.mp4       # 有 motion.js 就必须有：3 到 12 秒的招牌动作样片，要有起有落。有两种底、两样都要看的，最长 20 秒
 ├── evidence.json       # 可选：从视频/工程实测抽取的色板、切点、运动与音频客观依据
 └── ref/                # 可选（learn-video 自动生成）：ref-analysis.json、ref-hotspots.jpg、ref-grid-*.jpg
 ```
@@ -63,7 +62,14 @@ node <SKILL>/kit/oil.mjs style init \
   --summary "<一句话说明视觉气质与适用题材>"
 ```
 
-支持直接附带 `--from-video <REF.mp4>` 将自建与无源码视频学习合并为一步。编辑好 `VIDEO_STYLE.md`、`style.tokens.json` 与 `preview.jpg` 后运行严格校验：
+支持直接附带 `--from-video <REF.mp4>` 将自建与无源码视频学习合并为一步。`VIDEO_STYLE.md` 要写到只读文字就能做：
+
+- **镜头**：主角在开场、要紧的一下和结果各占画面几成，什么时候动，什么时候停。
+- **留白**：空白放在哪一边，东西隔多远，一屏最多几样。
+- **质感**：底、面、线、影子各是什么样，颜色落在哪里。
+- **手感**：怎么起步，怎么停，要多久，几样东西谁先谁后。
+
+再编辑好 `style.tokens.json` 与 `preview.jpg`，运行严格校验：
 
 ```bash
 node <SKILL>/kit/oil.mjs style validate <my-style>
@@ -92,7 +98,7 @@ node <SKILL>/kit/oil.mjs style distill <PROJ> --out ~/.oil-video/styles/<style-i
 
 ## 三、在创作中加载、组合与防走样核对
 
-1. **先看样片再动手**。看 `signature.mp4`，读 `VIDEO_STYLE.md`，确切数值查 `style.tokens.json`。没有 `motion.js` 的自建风格，用 `style apply-brief --style "$STYLE" --stage production` 取整理好的参数。
+1. **照文字和参数做**。读 `VIDEO_STYLE.md`，确切数值查 `style.tokens.json`，读完就想画面，不用找别的片子抽帧分析。没有 `motion.js` 的自建风格，用 `style apply-brief --style "$STYLE" --stage production` 取整理好的参数。
 
    - 有 `motion.js` 时，开工前在 Skill 目录运行 `node kit/oil.mjs style use "$PROJ" --style "$STYLE"`，页面在 `oil-runtime.js` 后引用 `oil-style.js`，再按 `VIDEO_STYLE.md` 调用。指针、标题等普通动作也会自动换成这套风格的脾气。画面定稿后用 `style cues "$PROJ"` 生成音效表。
    - 一页里要用几套风格，就写几个 `--style`，页面里用 `OilKit.styles["风格编号"]` 分别取。每套画在自己的一层里，这一层写 `position:absolute; inset:0; isolation:isolate`，免得前后盖错；从一套变到另一套由页面自己写。写在第一位的是主风格：`OilKit.styled` 指它，指针、标题这些普通动作和换场规矩跟它走，`deliver` 也只核对它。

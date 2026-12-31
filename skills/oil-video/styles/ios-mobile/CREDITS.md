@@ -21,4 +21,4 @@
 - 猫：Cat in Efremov, Russia1，Юрий Д.К.，CC BY 4.0，已裁切，https://commons.wikimedia.org/wiki/File:Cat_in_Efremov,_Russia1.jpg
 - 狗：Dog in Wae Rebo village, Flores Island, Indonesia, 20250824 0720 2989，Jakub Hałun，CC BY 4.0，已裁切，https://commons.wikimedia.org/wiki/File:Dog_in_Wae_Rebo_village,_Flores_Island,_Indonesia,_20250824_0720_2989.jpg
 
-样片和预览图没有用照片，听筒是用 OilKit.solid 渲的。画面里的人名、聊天、来电和快递都是示意。CC BY 4.0：https://creativecommons.org/licenses/by/4.0/
+预览图没有用照片，听筒是用 OilKit.solid 渲的。画面里的人名、聊天、来电和快递都是示意。CC BY 4.0：https://creativecommons.org/licenses/by/4.0/

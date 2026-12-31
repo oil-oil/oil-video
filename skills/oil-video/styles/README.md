@@ -10,7 +10,7 @@
 
 ## 使用
 
-按[风格协议](../references/style-spec.md)在 Oil Video 安装目录执行下列命令。先看这套的 `signature.mp4` 和 `VIDEO_STYLE.md`，再想画面。做完按底座的办法出片，再用 `look` 检查。
+按[风格协议](../references/style-spec.md)在 Oil Video 安装目录执行下列命令。先读这套的 `VIDEO_STYLE.md`，再想画面。镜头、留白、质感和手感都写在里面，确切数值在 `style.tokens.json`。做完按底座的办法出片，再用 `look` 检查。
 
 ```sh
 STYLE="freeform-canvas"
@@ -19,7 +19,7 @@ node kit/oil.mjs style use "$PROJ" --style "$STYLE"
 
 这些风格使用 MIT 许可。
 
-样片中使用的 Sound 音效由 AI 生成，不随风格代码授权，详见[音效来源](../kit/sound-library/LICENSES.md)。
+风格动作用到的 Sound 音效由 AI 生成，不随风格代码授权，详见[音效来源](../kit/sound-library/LICENSES.md)。
 
 风格附带的字体都按 SIL OFL 授权，来源和许可写在那套风格的 `fonts/README.md` 里，如[无边白板](freeform-canvas/fonts/README.md)。
 

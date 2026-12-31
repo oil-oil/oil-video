@@ -10,7 +10,7 @@ import {basename,join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {absolute,inspect} from "./local-path.mjs";
 
-export const FILE="motion.js",CLIP="signature.mp4",COPY="oil-style.js";
+export const FILE="motion.js",COPY="oil-style.js";
 const NAME=/^[a-z][A-Za-z0-9]*$/;
 
 // Runs in the page, once, before any move is made.
@@ -92,12 +92,6 @@ export function checkMotion(dir,pack,guide,siblings=[],official=false){
   if(/Math\.random|Date\.now|performance\.now|setTimeout|setInterval|requestAnimationFrame|\bfetch\(|XMLHttpRequest|\bimport\b|https?:\/\/(?!www\.w3\.org)/.test(source.replace(/\/\/.*$/gm,"")))
     errors.push(FILE+" 只能按 t 算画面，不能用随机数、时钟、网络或外部文件");
   for(const id of siblings)if(id!==pack.id&&new RegExp("[\"'`/]"+id+"\\b").test(source))errors.push(FILE+" 引用了另一套风格 "+id);
-  const clip=join(dir,CLIP);
-  if(!inspect(clip)?.isFile())errors.push("缺少招牌动作样片 "+CLIP);
-  else try{
-    const sec=Number(execFileSync("ffprobe",["-v","error","-show_entries","format=duration","-of","csv=p=0",clip],{encoding:"utf8"}));
-    if(!(sec>=2.5&&sec<=20))errors.push(`${CLIP} 应为 3 到 20 秒，现在 ${sec.toFixed(1)} 秒`);
-  }catch{errors.push(CLIP+" 无法播放")}
   return {errors,motion:{signature:spec.signature,moves,parts}};
 }
 
