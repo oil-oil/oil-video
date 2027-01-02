@@ -107,15 +107,12 @@
   function createAdaptiveShutter(width = 1920, height = 1080, scale = 0.5) {
     const bw = Math.max(64, Math.round(width * scale));
     const bh = Math.max(64, Math.round(height * scale));
-    const buf = document.createElement("canvas");
-    buf.width = bw;
-    buf.height = bh;
-    const bctx = buf.getContext("2d");
-
-    const acc = document.createElement("canvas");
-    acc.width = bw;
-    acc.height = bh;
-    const actx = acc.getContext("2d");
+    let buf, bctx, acc, actx;
+    function layer() {
+      const canvas = document.createElement("canvas");
+      canvas.width = bw; canvas.height = bh;
+      return canvas;
+    }
 
     return function sweep(dstCtx, t, {
       fps = global.__OIL_FPS__??60,
@@ -126,16 +123,21 @@
       start = 0,
       end = 9999,
     }, paintFn) {
+      const single = () => {
+        dstCtx.save();
+        try { paintFn(dstCtx, t) } finally { dstCtx.restore() }
+        return 1;
+      };
+      if ((!project && !speed) || !shutter || t <= start || t >= end || maxSamples <= 1) return single();
       const exp = OilKit.exposure(project ?? speed,t,{fps,shutterRatio:shutter,cuts:[start,end,...cuts]});
       const tMin = exp.start, span = exp.end-exp.start;
-      const travelPx = t < start || t > end ? 0 : exp.length;
+      const travelPx = exp.length;
       const samples = travelPx < spacing ? 1 : Math.min(maxSamples, Math.max(3, Math.ceil(travelPx / spacing) | 1));
 
-      if (samples <= 1) {
-        dstCtx.save();
-        paintFn(dstCtx, t);
-        dstCtx.restore();
-        return 1;
+      if (samples <= 1) return single();
+      if (!buf) {
+        buf = layer(); acc = layer();
+        bctx = buf.getContext("2d"); actx = acc.getContext("2d");
       }
 
       actx.setTransform(1, 0, 0, 1, 0, 0);
@@ -147,7 +149,7 @@
         bctx.setTransform(1, 0, 0, 1, 0, 0);
         bctx.clearRect(0, 0, bw, bh);
         bctx.save();
-        bctx.setTransform(scale, 0, 0, scale, 0, 0);
+        bctx.setTransform(bw/width, 0, 0, bh/height, 0, 0);
         paintFn(bctx, st);
         bctx.restore();
 

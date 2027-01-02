@@ -220,6 +220,11 @@ OilStyle.define({
         pull:(v,a,b,t)=>{const c=walk({x:v.x-W/2,y:v.y-H/2,z:W/v.W},t,a,b);return {...v,x:c.x+W/2,y:c.y+H/2,W:W/c.z}},
         play:t=>{for(const run of acts)run(t)},
         clearing:()=>{const r=clear(true);return [r[0]/innerWidth,r[1]/innerHeight,r[2]/innerWidth,r[3]/innerHeight]},
+        // 排声音时才回采。镜头接管后，以实际纸面轨迹为准，同一次拖拽只记一次。
+        motionMarks(){return moves.filter(m=>m.t>=0&&m.dur>0).map(m=>({
+          kind:m.pull?"drag":"glide",
+          at:K.motionPeak(view,m.t,m.t+m.dur,(a,b)=>Math.hypot((a.x-b.x)*b.z,(a.y-b.y)*b.z,W*.5*Math.log(b.z/a.z)))
+        }))},
         // 看近看远：to 写一样东西，或者几样，镜头自己框好，字幕和人像的地方会让出来。paper.go([{t:3, to:卡片}])，看全写 to:paper。
         // 从里面开始：paper.go([{t:.3, from:照片, to:paper, by:me}])，第 0 秒满屏都是那张照片，写了 by 就是手抓着它的角一把拉小。
         // 看哪里：paper.go([{t:3,x:1920,by:me}])。写 by 是那只手拖过去，不写是镜头自己走，z 是远近。to:某一块 是回去看它，隔得远会先退远再推近；to:[几块] 是退远了一起看。
@@ -230,7 +235,7 @@ OilStyle.define({
           let at=m.t,done=0;share.forEach((q,i)=>{const from=at,part=d*q/sum,dur=(m.dur??long)*q/sum,pull=tug(part,dur,reach),odd=Math.sin(m.t*7.3+i*2.1);done+=part;const k=done/d;
             const mid=[innerWidth*(.5+.05*odd),innerHeight*(.58+.07*odd)],own=m.hold&&!i,g={at,dir,held:pull.held,s:own?[innerWidth*m.hold[0],innerHeight*m.hold[1]]:mid.map((v,j)=>v+dir[j]*pull.held/2)};if(!own)grabs.push(g);
             moves.push({t:at,dur,d:part,pull,dir,bow:Math.min(20*f,part*.02)/f*Math.sign(odd||1),x:lerp(c.x,x,k),y:lerp(c.y,y,k),z:Math.exp(lerp(Math.log(c.z),Math.log(z),k))});moves.sort((a,b)=>a.t-b.t);
-            m.by.path([{who:"拖画布",call:m.t,t:at-.07,until:at+pull.off,grab:true,drift:[-dir[0]*pull.v,-dir[1]*pull.v],to:t=>toWorld(onWorld(g.s,g.at),Math.max(from,t))}]);at+=dur});const b=[].concat(q.to??[]),last=moves.filter(m=>!was.has(m)).reduce((a,m)=>m.t>a.t?m:a);if(b.length===1&&boards.includes(b[0])&&b[0].still===undefined){b[0].still=last.t+last.dur;b[0].land=Math.min(b[0].still,last.t+last.pull.off+.4);b[0].next=after(b[0].land-.3)}}return paper},
+            m.by.path([{who:"拖画布",paperDrag:true,call:m.t,t:at-.07,until:at+pull.off,grab:true,drift:[-dir[0]*pull.v,-dir[1]*pull.v],to:t=>toWorld(onWorld(g.s,g.at),Math.max(from,t))}]);at+=dur});const b=[].concat(q.to??[]),last=moves.filter(m=>!was.has(m)).reduce((a,m)=>m.t>a.t?m:a);if(b.length===1&&boards.includes(b[0])&&b[0].still===undefined){b[0].still=last.t+last.dur;b[0].land=Math.min(b[0].still,last.t+last.pull.off+.4);b[0].next=after(b[0].land-.3)}}return paper},
         // 换话题：const b=paper.board({t:12, by:me})。在画布上另起一块空地方，12 秒起手把画布拖过去，旧的留在原处。
         // b 和 paper 一样用：b.el 里放东西，S.note(b,{…})、b.put(…)，坐标从这一块的左上角算，正好一屏。
         // 不写 t 的东西本来就摆在那边，跟着画布一起进来，标题和这一块的主角都这样放。刚到就要放的第一样，写了 t 也由画布带过来，拖过去不会空着。

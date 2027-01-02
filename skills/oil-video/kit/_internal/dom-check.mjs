@@ -10,6 +10,7 @@ import {serveAsset,dependency} from "./static.mjs";
 //   - Transition mid-frame checks: unexpected blank frames & semi-transparent double-text ghosts
 //   - Non-blocking Anti-PPT isomorphic skeleton advisory
 //   - CLI -h / --help support
+import {checkVelocity,cameraSteps,cutTimes} from "./motion-review.mjs";
 import {finishDom} from "./policy.mjs";
 import {configure,ready,cadence} from "./render-context.mjs";
 import {inputSignature,ruleVersion} from "./integrity.mjs";
@@ -161,22 +162,26 @@ async function inspectMotion(duration,fps,hasCursor,external){
     (e.cursorId||e.attributes?.cursorId)&&(e.selector||e.attributes?.selector||e.subject?.startsWith("#")));
   const lost=new Set(),trace=[],issues=[],runs=new Map(),spans=new WeakMap();
   const selector="[data-oil-cursor],[data-cursor-mode]";
-  const world=document.querySelector("[data-oil-camera],[data-oil-world],[data-world],#world,.world");
+  const camera=[],world=document.querySelector("[data-oil-paper],[data-oil-camera],[data-oil-world],[data-world],#world,.world");
   const source=window.__oilZoomTrace;
   const initial=typeof source==="function"?source(0):source;
   const explicit=Array.isArray(initial)?initial:source;
   const full=Array.isArray(explicit);
   if(full)for(const [i,v] of explicit.entries())trace.push({t:v.t??v.time??v[0]??i/fps,zoom:v.zoom??v.z??v[1]??v});
-  if(!hasCursor&&(full||!world&&!explicit))return {trace,issues};
+  if(!hasCursor&&!world&&(full||!explicit))return {trace,issues,camera};
   const cadence=hasCursor?fps:Math.min(15,fps);
   for(let i=0;i<Math.max(1,Math.round(duration*cadence));i++){
     const t=i/cadence;
     await window.__oilSeek(t);
-    if(!full&&(world||explicit)){
+    if(world||!full&&explicit){
       const value=typeof explicit==="function"?explicit(t):window.__oilZoomTrace;
       const m=world?new DOMMatrix(getComputedStyle(world).transform):new DOMMatrix();
       const zoom=value?.zoom??value?.z??value??Math.hypot(m.a,m.b);
-      if(Number.isFinite(zoom)&&zoom>0)trace.push({t,zoom});
+      if(!full&&Number.isFinite(zoom)&&zoom>0)trace.push({t,zoom});
+      if(world&&m.is2D&&m.a>0&&m.a===m.d&&!m.b&&!m.c){
+        const r=world.getBoundingClientRect();
+        camera.push({f:i,x:(innerWidth/2-r.x)/m.a,y:(innerHeight/2-r.y)/m.a,z:m.a});
+      }
     }
     if(!hasCursor)continue;
     for(const e of drags){
@@ -224,7 +229,7 @@ async function inspectMotion(duration,fps,hasCursor,external){
       if(run===(lock?1:2))issues.push({code:"grab-hand-dropout",severity:"error",t,opacity,error,selector:el.id||selector});
     }
   }
-  return {trace,issues};
+  return {trace,issues,camera,cadence,cuts:(window.__oilFilm??[]).flatMap(f=>f.cuts?.()??[])};
 }
 
 export async function runDomCheck(projectDir, {
@@ -2045,6 +2050,11 @@ export async function runDomCheck(projectDir, {
     }
     const motion=await browser.evaluate("("+inspectMotion.toString()+")("+[duration,fps,hasCursor,JSON.stringify(external)].join(",")+")");
     for(const issue of motion.issues)pushUnique(issues,issue);
+    const steps=cameraSteps(motion.camera,Math.hypot(W,H));
+    for(const q of checkVelocity(steps,motion.cadence,cutTimes(authored,registered).concat(motion.cuts??[]))){
+      issues.push({code:"motion-"+q.kind,t:q.at,selector:"camera",detail:q.what,
+        fix:q.kind==="linear"?"让镜头慢起、加速、滑停。":"让前后两段共用切线，确认是否有意硬切。"});
+    }
     const misses=await browser.evaluate("("+inspectClicks.toString()+")("+[duration,clickTolerance,fps,JSON.stringify(external)].join(",")+")");
     issues.push(...misses);
     await browser.flushNetwork();

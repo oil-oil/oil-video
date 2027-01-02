@@ -4,7 +4,7 @@ description: 做视频时使用，画面和做法由你自己定，做完用它�
 license: MIT
 compatibility: 需 Node.js 22+、ffmpeg、ffprobe 与 Chrome。认屏上的字和给视频抠图另需 macOS 14 与 swiftc，没有时前者跳过。照片三个系统都能自动抠，精细抠图第一次要联网下载约 250 MB 的模型。
 metadata:
-  version: "9.19.0"
+  version: "9.20.0"
 ---
 
 # Oil Video
@@ -12,7 +12,7 @@ metadata:
 **画面由你定，这里给你自己做不到的：算准的镜头和动作、真声音、看片点名、稳定出片，用户点名要 3D 时还有真立体的光影。** 你凭第一反应做的，别的 AI 也会做成一样。
 
 1. **先写半页 `导演.md`，照[这一页](references/direct.md)。** 写清大多数人会怎么拍，再想三个故事不一样的方向，选一个，写节奏表。
-2. **分镜和草图。** 写进工程里的 `board.json` 或 `分镜.md`，每幕一张接近成片的草图，运行 `node kit/oil.mjs board 工程目录`，见[脚本画布](references/board.md)。长片先画连续三五幕。连起来看，每次回到同一个例子，观众能多看出什么？
+2. **分镜和草图。** 写进工程里的 `board.json` 或 `分镜.md`，每幕一张接近成片的草图，运行 `node kit/oil.mjs board 工程目录`，见[脚本画布](references/board.md)。长片先画连续三五幕。先逐幕看回执里的 `warnings`，改掉只换字、无承接的地方，再搭动画。
 3. **搭起来。** 运行 `node kit/oil.mjs new 工程目录`，默认是平面的无边画布，[镜头和动作](references/shots.md)、声音都接好，画面放手自己做。用户点名要 3D，才整条做成[立体实景](references/solid.md)。口播讲解默认用平面。用户的素材、真实界面和 logo 先找原件，见[素材](references/media-sourcing.md)。画面默认隐去域名，列工具时配各自的图标。无边画布上换到邻近分镜，让观众看见[鼠标怎么把画布拖过去](references/interaction.md#指针抓取与无限画布)。
 4. **看带声粗片**，改好再出成片。
 

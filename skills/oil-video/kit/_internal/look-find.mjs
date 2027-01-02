@@ -1,6 +1,14 @@
 // What a doubtful moment looks like in numbers. Pixels work on any film,
 // element tracks name the object. Thresholds favour silence over noise.
+import {checkVelocity} from "./motion-review.mjs";
 export const KINDS={
+  linear:{name:"匀速平推",weight:7,why:"起步和收尾没有轻重",fix:"用 F.track 穿过路点，保留加速和收势的空间",ok:"刻意匀速扫读"},
+  cliff:{name:"速度断崖",weight:9,why:"连续移动中速度骤降",fix:"让两段动作共享速度，接触后再收势",ok:"有意撞停或硬切"},
+  white:{name:"中途白帧",weight:11,why:"旧主角离场太早，下一幕还未出现",fix:"先让新主体入画，或沿途留一个物件带路",ok:"有意闪白"},
+  rest:{name:"停顿还在动",weight:9,why:"余震、镜头或下一动作占了停顿",fix:"把收势排在停顿之前，下一次蓄力放在停顿之后"},
+  sync:{name:"声画峰值偏移",weight:9,why:"音效单与动作曲线的重音不一致",fix:"滑行声对 peak，接触声对 land，复听独立音效轨",ok:"刻意抢拍"},
+  edge:{name:"边缘露出半截",weight:8,why:"停稳后，邻近区域仍露出一角",fix:"调整取景或把次要物件完整移出画面",ok:"有意延伸到画外的队列或特写"},
+  focus:{name:"两处大字争焦点",weight:8,why:"两套文字分散了注意力",fix:"让旧句先退，下一句贴近新主角",ok:"需要同时阅读的对照"},
   // Too little is a fault as well. Left unsaid, every round of repairs made films quieter.
   open:{name:"开头没劲",weight:12,why:"片子从摆好的画面开始，事情还没发生",fix:"第 0 秒就让动作做到一半：拖着的已经拖出去半截，要掉的已经歪了，要满的只差一格",ok:"整条片子就是要安静，而且第一眼已经有一样让人想看下去的东西"},
   flat:{name:"太平了",weight:11,why:"这一段没有新的事发生，前后几幕也都差不多静",fix:"让讲到的那件东西在这一段里再变一次，凑近看它，或者退远看它影响了多大一片。没有新内容就直接剪短",ok:"有意留给人细读，或者正好是最重那一下之后的停顿"},
@@ -295,7 +303,7 @@ export function findTracks(track,map,s,info){
   const tilesIn=([x,y,w,h],f,test)=>{let n=0,c=0;for(let j=0;j<s.rows;j++)for(let i=0;i<s.cols;i++){
     if((i+1)/s.cols<=x||i/s.cols>=x+w||(j+1)/s.rows<=y||j/s.rows>=y+h)continue;c++;n+=test(j*s.cols+i,f)}return c?n/c:0};
   const cursors=Object.keys(items).filter(id=>items[id].cursor).map(Number);
-  const pops=[];
+  const pops=[],sampled=new Set(track.frames);
 
   for(const [id,rows] of by){
     const item=items[id];if(!item)continue;
@@ -338,6 +346,17 @@ export function findTracks(track,map,s,info){
         }
       }
       if(n<8||path<diag*.05||!item.cursor&&!item.line&&biggest<area*.004)return;
+      if(!item.cursor&&!item.line&&biggest>area*.012){
+        const measured=g.filter(x=>sampled.has(x.f-1)).map(x=>({f:x.f,d:x.d/diag}));
+        const next=at(id,b+1);
+        if(sampled.has(b+1)&&next&&next[6]>.5&&next[9]*next[10]>area*.01)
+          measured.push({f:b+1,d:corner(g.at(-1).q,next)/diag});
+        for(const v of checkVelocity(measured,fps,track.cuts)){
+          const time=t=>(t-map.start)*map.slow;
+          if(inside(time(v.at)))out.push({...v,start:Math.max(0,time(v.start)),end:Math.min(info.duration,time(v.end)),
+            at:time(v.at),sure:false,size:.8,area:box,who:item.name,id,what:map.start||map.slow!==1?"工程 "+v.what:v.what});
+        }
+      }
       const seenBefore=visible[6]>.5&&visible[9]*visible[10]>visible[4]*visible[5]*.4;
       // A drawn line carried along by its board is not being drawn.
       if(item.line&&g.reduce((n,x)=>n+Math.hypot(x.q[2]-x.p[2],x.q[3]-x.p[3]),0)>path*.5)return;

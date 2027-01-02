@@ -9,19 +9,70 @@
   const { clamp, lerp, bezier } = OilKit.ease, TAU = Math.PI * 2;
   const seg = (t, a, d) => clamp((t - a) / d), soft = k => k * k * (3 - 2 * k), arr = x => x == null ? [] : Array.isArray(x) ? x : [x];
   const noise = s => { const v = Math.sin(s * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v) };
-  const cam = bezier(.52, 0, .12, 1);
+  const cam = bezier(.42, 0, .28, 1);
 
   // 一下动作的快慢。返回 0 到 1 的进度：先往回收一点，快速出去，到位时还带着一点劲，轻轻稳住。
   // at 是到位的那一刻，音效就落在这里。peek 是还没出场的东西先探一下头。
   function swing(t, at, { wind = .16, go = .26, back = .07, peek = 0, bounce = 1 } = {}) {
-    const start = at - go, v = .34;
+    const start = at - go, from = wind > 0 ? (peek ? peek*.4 : -back) : 0;
     if (t <= start - wind) return 0;
-    const pull = peek ? peek * Math.sin(Math.PI * seg(t, start - wind, wind * 1.15)) : -back * soft(seg(t, start - wind, wind));
-    if (t <= start) return pull;
-    const from = peek ? pull : -back;
-    if (t < at) { const s = (t - start) / go, s2 = s * s, s3 = s2 * s; return from + (1 - from) * ((3 * s2 - 2 * s3) + v * (s3 - s2)) }
-    const q = t - at, w = 15;
-    return 1 + bounce * v / go / w * Math.exp(-9 * q) * Math.sin(w * q);
+    if (t < start) {
+      const u = seg(t, start - wind, wind);
+      if (!peek) return from * soft(u);
+      return u < .5 ? peek * soft(2*u) : lerp(peek,from,soft(2*u-1));
+    }
+    // 共用接触速度，回弹结束时连同导数一起归零。
+    const v = .34 * bounce;
+    if (t < at) { const u = (t - start) / go; return lerp(from, 1, soft(u)) + v * u * u * (u - 1) }
+    const q = t - at;
+    return q >= .6 ? 1 : 1 + v / go / 15 * Math.exp(-9 * q) * Math.sin(15 * q) * (1 - soft(seg(q, .35, .25)));
+  }
+
+  // 在实际轨迹上找最快时刻。用区间中点计时，避免把视觉峰值推迟一帧。
+  function fastest(sample, a, b, distance = travel) {
+    const count = clamp(Math.ceil((b - a) * 120), 8, 240), dt = (b - a) / count;
+    let prev = sample(a), peak = a, best = -1;
+    for (let i = 1; i <= count; i++) {
+      const p = sample(a + i * dt), d = distance(prev, p);
+      if (d > best) { best = d; peak = a + (i - .5) * dt }
+      prev = p;
+    }
+    return peak;
+  }
+  const travel = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+  const motion = (a, b) => Math.hypot(travel(a,b)/Math.sqrt(a.W*b.W), .5*Math.log(b.W/a.W));
+
+  // 连续穿过路点。每轴用两侧斜率的调和平均，折返和停顿点速度为零。
+  function route(points) {
+    if (!Array.isArray(points) || points.length < 2 || points.some((p,i) =>
+      ![p?.t,p?.x,p?.y].every(Number.isFinite) || i && p.t <= points[i-1].t))
+      throw Error("轨道至少写两站 {t,x,y}，秒数要递增");
+    const keys = points.map((p,i) => {
+      const a = points[i-1], b = points[i+1];
+      const slope = k => {
+        if (!a || !b || p.stop) return 0;
+        const l = (p[k]-a[k])/(p.t-a.t), r = (b[k]-p[k])/(b.t-p.t);
+        return l*r > 0 ? 2*l*r/(l+r) : 0;
+      };
+      return { t:p.t, x:p.x, y:p.y, vx:slope("x"), vy:slope("y") };
+    });
+    const sample = t => {
+      let i = 1, end = keys.length-1;
+      while (i < end) {
+        const mid = (i+end)>>1;
+        if (t > keys[mid].t) i = mid+1; else end = mid;
+      }
+      const a = keys[i-1], b = keys[i], d = b.t-a.t, u = seg(t,a.t,d);
+      const axis = (k,v) => lerp(a[k],b[k],soft(u)) + d*u*(1-u)*((1-u)*a[v]-u*b[v]);
+      return {x:axis("x","vx"), y:axis("y","vy")};
+    };
+    const land = keys.at(-1).t;
+    const peaks = keys.slice(1).map((p,i) => fastest(sample,keys[i].t,p.t,travel));
+    const peak = peaks.reduce((a,b) => {
+      const speed = t => travel(sample(t-.0001),sample(t+.0001));
+      return speed(b)>speed(a)?b:a;
+    });
+    return { sample, peak, land };
   }
 
   const ZERO = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, s: 1, o: 1, clip: null, hinge: null };
@@ -42,7 +93,7 @@
     surprise: { sample: "question-pluck", db: -15 }, reach: { sample: "paper-touch", db: -17 }, put: { sample: "wood-set", db: -14 }, walk: { sample: "paper-quiet", db: -24 }, feel: { db: -16 }, sleep: { db: -18 },
   };
 
-  function shots(place, { drift = .012, blur = .045, ...more } = {}) {
+  function shots(place, { drift = 0, blur = .045, ...more } = {}) {
     const stage = shots.stage(place, more), up = stage.up ?? -1, acts = [], views = [], sounds = [], swish = [], custom = new Map(), hooks = [], kicks = [];
     let plan = null, order = null, seed = 0, told = false, lines = null;
     const names = spec => { const list = stage.items(spec); if (!list.length) throw new Error(`镜头工具找不到 ${say0(spec)}。写选择器（"#card"、".side"）、元素，或者一组。它要在画布里面${stage.world?.id ? "，画布是 #" + stage.world.id : ""}`); return list }, say0 = q => Array.isArray(q) ? "[" + q.map(say0).join("、") + "]" : typeof q === "string" ? `「${q}」` : q?.id ? "#" + q.id : q === undefined ? "，没有写是哪一样" : typeof q === "object" ? JSON.stringify(q)?.slice(0, 60) : String(q);
@@ -60,7 +111,7 @@
     function times(list, o, gap = .075) {
       const g = o.gap ?? gap, my = ++seed;
       if (typeof g === "function") return list.map((_, i) => o.at + g(i, list.length));
-      return list.map((_, i) => o.at + i * g + (g ? (noise(my * 31 + i) - .5) * g * .34 : 0));
+      return list.map((_, i) => o.at + i * g + (i && g ? (noise(my * 31 + i) - .5) * g * .34 : 0));
     }
     // 很多下连在一起时只响几下，越往后越轻，最后一下收住
     function voices(kind, list, o) {
@@ -68,13 +119,36 @@
       const s = [...list].sort((a, b) => a - b); let last = -9;
       s.forEach((at, i) => { const end = i === s.length - 1; if (end || at - last > .095 && i < s.length * .82) { last = at; say(kind, at, o, end ? {} : { db: Math.round((o.db ?? VOICE[kind].db) - 5 - i / s.length * 3), pitchRate: .94 + .16 * (i / s.length) }) } });
     }
+    // 只接管作者选中的直属内容层。父层已经提供位移，子层只补相对差值。
+    function trail(key, pose, option) {
+      if (!key.children || stage.solid || !option) return;
+      const kids = [...key.children].filter(e => (option === true || e.matches(option)) &&
+        !e.matches("script,style,template,defs") && e.getClientRects().length);
+      kids.forEach((child,i) => {
+        const lag = (2 + Math.round(2*i/Math.max(1,kids.length-1))) / (global.__OIL_FPS__ || 60);
+        api.pose(child, t => {
+          const p = pose(t), q = pose(t-lag);
+          const delta = k => (q[k] ?? 0) - (p[k] ?? 0);
+          const x = delta("x"), y = delta("y"), r = Math.hypot(x,y);
+          const gain = r ? 24 * Math.tanh(r/24) / r : 1;
+          return {x:x*gain, y:y*gain, rz:delta("rz")*.25,
+            s:1 + .12*((q.s ?? 1)-(p.s ?? 1)), o:q.o ?? 1};
+        });
+      });
+    }
     function act(kind, spec, o, make, gap) {
       if (!o || !Number.isFinite(o.at)) throw new Error(`F.${kind} 要写 at，是到位的那一秒，例如 F.${kind}("#card", {at:1.2})`);
       const list = names(spec), at = times(list, o, gap);
-      list.forEach((key, i) => acts.push({ kind, key, at: at[i], opts: o, pose: make(key, at[i], i, list) }));
-      voices(kind, at, o); order = null;
+      const peaks = list.map((key, i) => {
+        const pose = make(key, at[i], i, list);
+        const peak = pose.start == null ? at[i] : fastest(pose, pose.start, at[i], pose.distance);
+        acts.push({ kind, key, at: at[i], peak, opts: o, pose });
+        trail(key, pose, o.children);
+        return peak;
+      });
+      voices(kind, o.sync === "land" ? at : peaks, o); order = null;
       if (o.weight) at.forEach(t => kicks.push({ at: t, amp: .012 * o.weight }));
-      return { land: Math.max(...at), lands: at, keys: list };
+      return { land: Math.max(...at), lands: at, keys: list, ...(kind === "move" ? { peak:peaks[0], peaks } : {}) };
     }
     const size = key => stage.rest(key);
     // 刚露面的那几帧：平面是渐显，立体是从小长出来。没有哪一样是一帧之内突然整个冒出来的
@@ -121,7 +195,16 @@
         if (falls.length) { out.lands = falls; out.land = Math.max(...falls) } return out },
       // 换位置：to 写另一样东西、坐标，或者每样各去哪的函数；shift:[x,y] 是从现在的地方挪多少。会跟着变大小，路上带一点弧度
       move: (spec, o) => act("move", spec, o, (key, at, i, list) => { const r = here(key, at), dst = o.shift ? { x: r.x + o.shift[0], y: r.y + o.shift[1] } : typeof o.to === "function" ? o.to(i, key, list) : o.to, q = dst && !stage.isPoint(dst) ? size(names(dst)[0]) : { x: r.x, y: r.y, ...dst }, k = o.scale ?? (q.w ? (o.match === "h" ? q.h / r.h : q.w / r.w) : 1), dx = q.x - r.x, dy = q.y - r.y, d = Math.hypot(dx, dy), go = o.go ?? clamp(.26 + .16 * d / stage.span(), .26, .55), bend = (o.arc ?? .07) * (noise(seed * 5 + i) > .5 ? 1 : -1);
-        return t => { const g = swing(t, at, { go, wind: .17, back: Math.min(.06, .06 * stage.span() / 3 / (d || 1)), ...o.feel }), a = Math.sin(Math.PI * clamp(g)); return { x: dx * g - dy * bend * a, y: dy * g + dx * bend * a, z: (o.lift ?? .05) * stage.span() * a, s: Math.exp(Math.log(k) * clamp(g, -.2, 1.1)), rz: (q.rz ?? 0) * g + (o.lean ?? 5) * a * Math.sign(dx || 1) * (stage.solid ? -1 : 1) } } }, .05),
+        const pose = t => { const g = swing(t, at, { go, wind: .17, back: Math.min(.06, .06 * stage.span() / 3 / (d || 1)), ...o.feel }), a = Math.sin(Math.PI * clamp(g)) ** 2; return { x: dx * g - dy * bend * a, y: dy * g + dx * bend * a, z: (o.lift ?? .05) * stage.span() * a, s: Math.exp(Math.log(k) * clamp(g, -.2, 1.1)), rz: (q.rz ?? 0) * g + (o.lean ?? 5) * a * Math.sign(dx || 1) * (stage.solid ? -1 : 1) } };
+        pose.distance = (a,b) => Math.hypot(travel(a,b), .5*r.w*(b.s-a.s));
+        pose.start = at - (o.feel?.go ?? go); return pose }, .05),
+      track(spec, points, o = {}) {
+        const path = route(points);
+        api.pose(spec, path.sample);
+        for (const key of names(spec)) trail(key, path.sample, o.children);
+        say("move", o.sync === "land" ? path.land : path.peak, o);
+        return path;
+      },
       // 拆开再拼好：从中心往外散，back 是拼回去的那一秒，不写就停在散开的样子
       split: (spec, o) => { const list = names(spec), b = stage.union(list.map(size)), spread = o.spread ?? .55; const out = act("split", spec, { gap: .018, ...o }, (key, at, i) => { const r = size(key), dx = r.x - b.x, dy = r.y - b.y, tilt = (noise(seed * 3 + i) - .5) * (o.tilt ?? 14), back = o.back === undefined ? Infinity : o.back + (at - o.at);
         return t => { const g = swing(t, at, o.feel) - swing(t, back, { go: .3, wind: .16 }); return { x: dx * spread * g, y: dy * spread * g, z: .04 * stage.span() * clamp(g), rz: tilt * g } } });
@@ -153,7 +236,7 @@
     }
 
     // 素材没到齐之前量的不算数，到齐了从头再排一次
-    function replan() { plan = null; swish.length = 0; for (const v of views) { v.at = v.own.at; v.take = v.own.take; v.keys = undefined; v.settle = v.own.settle } }
+    function replan() { plan = null; swish.length = 0; for (const v of views) { v.at = v.own.at; v.take = v.own.take; v.keys = undefined; v.peak = undefined; v.settle = v.own.settle } }
 
     // 一样东西在 t 秒的位置：原位加上所有动作，再加上它外面那层的
     function poseOf(key, t) {
@@ -188,8 +271,15 @@
       views.forEach((v, i) => { const p = views[i - 1]; if (!p) { v.at ??= 0; v.take = 0; v.settle = v.at; return }
         const from = goal(p, v.at ?? p.at + p.hold), to = goal({ ...v, at: 1e9 }, v.at ?? p.at + p.hold + .8), far = Math.hypot(to.x - from.x, to.y - from.y) / Math.max(from.W, to.W) + Math.abs(Math.log(to.W / from.W)) * .75;
         v.take ??= clamp(.46 + .3 * far, .5, 1.25); v.at ??= p.at + p.hold + v.take; v.take = Math.min(v.take, v.at - p.at); v.settle = v.at; v.far = far;
-        if (far > .5 && v.sound !== false) say("camera", v.at - v.take * .52, v, {}, swish) });
+      });
       return plan = views;
+    }
+    // 只在取音效单时测一次，包含镜头平滑和透视尺度。硬切没有飞行声。
+    function cameraSounds() {
+      for (const v of planned()) if (v.far > .5 && v.take > 0 && v.sound !== false && v.peak == null) {
+        v.peak = fastest(view, Math.max(0,v.at-v.take), v.at, motion);
+        say("camera", v.sync === "land" ? v.at : v.peak, v, {}, swish);
+      }
     }
     function raw(t) {
       const vs = planned(), from = i => i < vs.length ? i ? vs[i].at - vs[i].take : -1e9 : 1e9;
@@ -197,8 +287,8 @@
       // 过渡走完时 blend 只取后一个镜头。每个平滑采样从最后一个已经到位的镜头算起。
       let start = 0;
       for (let i = 1; i < vs.length; i++) {
-        const a = from(i); if (t <= a) break;
-        if ((t - a) / vs[i].take >= 1) start = i;
+        const a = from(i); if (t < a) break;
+        if (!vs[i].take || (t - a) / vs[i].take >= 1) start = i;
       }
       let m = pull(goal(vs[start], t), start);
       for (let i = start + 1; i < vs.length; i++) {
@@ -211,17 +301,21 @@
     function view(t) {
       if (stage.free) return stage.free(t);
       const m = { x: 0, y: 0, z: 0, W: 0, yaw: 0, pitch: 0, roll: 0 }; let n = 0;
-      for (let j = -3; j <= 3; j++) { const q = Math.exp(-j * j / 4), v = raw(Math.max(0, t + j * blur)); n += q; for (const k in m) m[k] += q * (k === "W" ? Math.log(v.W) : v[k]) }
+      let lo = 0, hi = Infinity;
+      for (const v of planned()) if (!v.take && v !== views[0]) {
+        if (v.at <= t) lo = v.at; else { hi = v.at - 1e-8; break }
+      }
+      for (let j = -3; j <= 3; j++) { const q = Math.exp(-j * j / 4), v = raw(clamp(t + j * blur,lo,hi)); n += q; for (const k in m) m[k] += q * (k === "W" ? Math.log(v.W) : v[k]) }
       for (const k in m) m[k] /= n; m.W = Math.exp(m.W);
       for (const k of kicks) { const q = t - k.at; if (q > 0 && q < .5) m.y += k.amp * m.W * Math.exp(-11 * q) * Math.sin(26 * q) * up }
       return m;
     }
     const keys = () => new Set([...acts.map(a => a.key), ...custom.keys()]);
     Object.assign(api, {
-      view, box: (spec, t) => stage.union(names(spec).map(k => boxOf(k, t))), shots: planned, acts, swing,
+      view, cuts: () => planned().slice(1).filter(v => !v.take).map(v => v.at), box: (spec, t) => stage.union(names(spec).map(k => boxOf(k, t))), shots: planned, acts, swing,
       render(t, inner) { api.last = [t, inner]; if (stage.fresh?.()) replan(); planned(); if (!told) { told = true; const list = api.sounds().filter(s => s.at < (global.DURATION ?? Infinity)); if (list.length) OilKit.events?.register({ id: "shots-" + (shots.count = (shots.count ?? 0) + 1), kind: "style-move", subject: "shots", layer: "authored", tStart: list[0].at, tEnd: list.at(-1).at, attributes: { sounds: list } }) } const put = q => { for (const h of hooks) h(q); for (const k of keys()) stage.apply(k, poseOf(k, q)) }; return stage.frame(t, q => { put(q); return view(q) }, inner, put) },
       // 音效单，直接写进 cues.json 的 events
-      sounds() { planned(); return [...sounds, ...swish].map(({ kind, ...s }, i) => ({ id: kind + "-" + (i + 1), ...s, ...(s.sample && !s.sample.includes("/") ? { align: "attack" } : {}) })).sort((a, b) => a.at - b.at) },
+      sounds() { cameraSounds(); return [...sounds, ...swish].map(({ kind, ...s }, i) => ({ id: kind + "-" + (i + 1), ...s, ...(s.sample && !s.sample.includes("/") ? { align: "attack" } : {}) })).sort((a, b) => a.at - b.at) },
       // 看片时自己报三件事：前后两镜没有东西接着、停太久没有新变化、主角不够大
       review(end = global.DURATION) {
         const out = [], vs = planned(), n = v => ({ close: "推近", wide: "拉远", follow: "跟着走", through: "穿过去" })[v.why];
@@ -330,6 +424,8 @@
     // 画布正好一屏，镜头就不照到边外面
     const w = e.offsetWidth ?? e.clientWidth, h = e.offsetHeight ?? e.clientHeight; return shots.flat(e, { bounds: o.bounds ?? (w <= innerWidth * 1.02 && h <= innerHeight * 1.02) });
   };
+  OilKit.motionPeak = fastest;
+  OilKit.route = route;
   OilKit.shots = shots;
   // 立体场景用到才载入
   OilKit.depth = async (paper, o) => (await import("/__kit__/depth.js")).depth(paper, o);

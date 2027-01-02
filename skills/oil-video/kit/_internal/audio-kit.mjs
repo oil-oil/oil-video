@@ -488,42 +488,6 @@ if(groupEvents.length){
     e.at=at;e.land??=land;
   }
 }
-// Smooth a section as the difference of two raised-cosine steps. Adjacent
-// sections share one ramp, even when shorter than the 180 ms transition.
-function applyMusicSections(sections,l,r,coverage){
-  if(!Array.isArray(sections))throw Error("Invalid music.sections");
-  if(!sections.length)return 0;
-  const {coveredFromSec,coveredToSec}=coverage;
-  const end=Math.round(coveredToSec*SR),level=new Float32Array(end),pole=new Float32Array(end);
-  const step=t=>t<=-.09?0:t>=.09?1:.5+.5*Math.sin(Math.PI*t/.18);
-  let last=0,count=0;
-  for(const section of sections){
-    const {from,to,db=0,lpfHz}=section??{};
-    if(![from,to,db].every(Number.isFinite)||from<last||to<=from||
-        !Number.isFinite(10**(db/20))||
-        (lpfHz!==undefined&&(!Number.isFinite(lpfHz)||lpfHz<=0||lpfHz>=SR/2)))
-      throw Error("Invalid or overlapping music.sections");
-    last=to;
-    if(to<=coveredFromSec||from>=coveredToSec)continue;
-    count++;
-    const feedback=lpfHz===undefined?0:Math.exp(-2*Math.PI*lpfHz/SR);
-    for(let i=Math.max(0,Math.floor((from-.09)*SR));i<Math.min(end,(to+.09)*SR);i++){
-      const t=i/SR;
-      const weight=(from===0?1:step(t-from))-(to>=coveredToSec?0:step(t-to));
-      level[i]+=weight*db;
-      pole[i]+=weight*feedback;
-    }
-  }
-  // A zero pole is exact bypass. Keep both channels' states warm between filters.
-  let left=0,right=0;
-  for(let i=0;i<end;i++){
-    left=l[i]+pole[i]*(left-l[i]);
-    right=r[i]+pole[i]*(right-r[i]);
-    const gain=10**(level[i]/20);
-    l[i]=left*gain;r[i]=right*gain;
-  }
-  return count;
-}
 let musicCoverage,musicSectionsApplied;
 if(spec.music){
   const music={...spec.music};
@@ -531,11 +495,9 @@ if(spec.music){
     const isolated=music.track&&!opts.vo&&!hasGroove&&!spec.events?.length;
     music.db=isolated?0:-17.5;
   }
-  const fade=music.fadeOut===undefined?Math.min(1.2,Math.max(.6,dur*.065)):music.fadeOut;
-  if(!Number.isFinite(fade)||fade<0)throw Error("Invalid music.fadeOut");
-  const l=new Float32Array(nSamples),r=new Float32Array(nSamples);
-  musicCoverage=src.mix({...music,fadeOut:0},l,r,true);
-  if(music.sections!==undefined)musicSectionsApplied=applyMusicSections(music.sections,l,r,musicCoverage);
+  const {l,r,coverage,sectionsApplied,fadeAt}=audio.musicBed(src,music,dur);
+  musicCoverage=coverage;
+  musicSectionsApplied=sectionsApplied;
   // After dead silence a sub-heavy beat comes back as a thud, louder than anything it was meant to set off.
   // Films with a hush keep the tune and drop the boom. music.lowCut:false leaves the track as it is.
   if(spec.hush?.length&&music.lowCut!==false)for(const x of [l,r])for(const q of [.5412,1.3066]){
@@ -543,9 +505,6 @@ if(spec.music){
     let x1=0,x2=0,y1=0,y2=0;
     for(let i=0;i<nSamples;i++){const v=x[i],y=b0*v+b1*x1+b0*x2-a1*y1-a2*y2;x2=x1;x1=v;y2=y1;y1=y;x[i]=y}
   }
-  const clip=src.clips.at(-1);
-  clip.fadeOut=fade;
-  clip.edits=clip.edits.replace(/ +0 s$/, " "+fade+" s (cosine)");
   const end=Math.round(musicCoverage.coveredToSec*SR);
   const gain=new Float32Array(nSamples).fill(1);
   for(const event of expanded){
@@ -568,8 +527,7 @@ if(spec.music){
     }
   }
   for(let i=0;i<end;i++){
-    const t=fade?Math.min(1,(end-1-i)/(fade*SR)):1;
-    const level=gain[i]*(.5-.5*Math.cos(Math.PI*t));
+    const level=gain[i]*fadeAt(i);
     bedL[i]+=l[i]*level;
     bedR[i]+=r[i]*level;
   }

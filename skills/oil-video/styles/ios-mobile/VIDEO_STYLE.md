@@ -66,7 +66,7 @@ S.tug(D, {at:.5, from:[x0, y], to:[x1, y], far:.68, dur:2.2, hold:1.5, release:"
   bars.forEach((b, i) => b.style.background = who(i / n) === now ? now[2] : "#dfe3ec")   // 正在说的这一句亮起来
 }})
 words.id = "words"; const F = OilKit.shots(D)       // 镜头和动作从 F 走，屏幕由它带着跑
-F.wide({at:0, hold:1.6}); F.close(words, {at:2.75, fill:.84})   // 手停在那一句，镜头跟着凑近
+F.wide({at:0, hold:1.6}); F.close(words, {at:2.75, fill:V ? .96 : .84})   // 手停在那一句，竖屏再近一点，让两边的状态栏图文完整出画
 window.DURATION = 4.2
 window.renderAt = t => F.render(t)
 renderAt(0)

@@ -20,6 +20,7 @@ import {extra} from "./extras.mjs";
 import {plan} from "./build-board.mjs";
 import {inspectSeams} from "./look-seams.mjs";
 import {followMoves} from "./style-motion.mjs";
+import {checkFrames,checkLayout,checkSync} from "./motion-review.mjs";
 import {findStaging} from "./look-staging.mjs";
 import {findClimax,findShape,findSlides} from "./look-arc.mjs";
 import {beatsOf,offPlan,readDirection} from "./direct.mjs";
@@ -29,7 +30,7 @@ const USAGE=`node kit/oil.mjs look <工程目录>              渲染当前源�
 node kit/oil.mjs look <成片.mp4> [工程目录]     看现成的片子，旁边有工程会自动读元素位置
 node kit/oil.mjs look <改前.mp4> <改后.mp4>     只做前后对比
 node kit/oil.mjs look <成片.mp4> --seams       并排看换章，标出光标跳距。旧片可加 --at 12,30 --cursor 位置.json
-node kit/oil.mjs look <工程目录> --contacts    单查光标与字幕重叠，不导出
+node kit/oil.mjs look <工程目录> --contacts    单查光标压字幕和停稳后露出一截的问题，不导出
   --range 2..4      只看这几秒
   --at 1.2,3.5      指定对照时刻，默认自动挑
   --ratio 16:9      工程画幅，默认沿用上次导出
@@ -211,6 +212,7 @@ async function contactScan(proj,opts,map,end,fps){
   if(fps)args.push("--fps",String(fps));
   const result=JSON.parse((await run(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),...args],big)).stdout);
   result.lines=result.contacts.map(c=>sec(c.first/result.fps)+"–"+sec(c.last/result.fps)+" 光标碰到字幕「"+c.text+"」");
+  for(const c of result.cursorEdges)result.lines.push(sec(c.first/result.fps)+"–"+sec(c.last/result.fps)+" "+c.what);
   if(!result.both)result.lines.push("未同时取得光标与字幕的可见位置，无法判断是否重叠");
   return result;
 }
@@ -266,6 +268,15 @@ async function watch(video,proj,opts,dir,tag=""){
     const start=(c.first/contacts.fps-map.start)*map.slow,end=(c.last/contacts.fps-map.start)*map.slow;
     if(start>=0&&start<info.duration)found.push({kind:"caption",who:"光标",what:"碰到字幕「"+c.text+"」",start,end,at:start,sure:false,size:1});
   }
+  const beats=proj?beatsOf(proj,opts.entry):null;
+  const toFilm=t=>(t-map.start)*map.slow;
+  for(const c of contacts?.cursorEdges??[]){
+    const start=Math.max(0,toFilm(c.first/contacts.fps)),end=Math.min(info.duration,toFilm(c.last/contacts.fps));
+    if(start<end)found.push({kind:"edge",who:"光标",what:c.what,start,end:Math.min(end,start+.35),at:start,sure:false,size:.9,
+      fix:"松手后让光标完整移出画面，或在画面内留出箭头和手形的尺寸。"});
+  }
+  const source=track?.parts[0];
+  found.push(...checkFrames(s,toFilm(beats?.停住),(source?.cuts??[]).map(toFilm)));
   const moves=[];
   if(track)for(const part of track.parts){const r=findTracks(part,map,s,info);found.push(...r.found);moves.push(...r.moves);}
   if(proj&&map.start===0&&map.slow===1)try{
@@ -294,8 +305,12 @@ async function watch(video,proj,opts,dir,tag=""){
   const cues=proj&&json(join(proj,"cues.json"));
   // A trial mixes its own effects track. A finished film has the one it was delivered with.
   const trial=existsSync(join(dir,"stem.wav"))&&basename(video)==="now.mp4",place=trial?dir:proj&&join(proj,"out"),stem=proj&&[join(place,trial?"stem.wav":"sfx-stem.wav")].find(existsSync);
-  if(info.audio||cues?.events?.length)found.push(...findSound({s,moves,map,cues,duration:info.duration,
-    wave:map.start===0&&map.slow===1&&stem?await sound(stem):info.audio?await sound(video):null,notes}));
+  if(info.audio||cues?.events?.length){
+    const isolated=map.start===0&&map.slow===1&&stem?await sound(stem):null;
+    if(source&&cues)found.push(...checkSync(source.sounds,cues,map,info.duration,isolated));
+    found.push(...findSound({s,moves,map,cues,duration:info.duration,
+      wave:isolated??(info.audio?await sound(video):null),notes}));
+  }
   let heard=null;
   if(info.audio||cues?.events?.length)try{
     heard=soundPicture({proj,film:video,hasAudio:info.audio,cues,stem,used:place&&json(join(place,"audio-used.json")),events:place&&json(join(place,"events.json"))?.events,
@@ -315,6 +330,7 @@ async function watch(video,proj,opts,dir,tag=""){
     if(proj&&!canvas)try{scene=JSON.parse((await run(process.execPath,[fileURLToPath(new URL("./dom-render.mjs",import.meta.url)),proj,"--entry",opts.entry,"--width",String(map.width),"--height",String(map.height),"--inspect",JSON.stringify({mode:"scene"})],big)).stdout);stage=findStaging(scene,{talk,lens:track?.parts[0].lens??null})}
     catch(e){notes.push("镜头和淡入淡出没有查成。"+reason(e).slice(0,160))}
     found.push(...stage.found);
+    if(scene)found.push(...checkLayout(scene));
     // A sheet laid out by the page's own landings is on time by definition, and the camera's slow drift is no crawl.
     const byMoves=cues?.auto===true&&!!cues.fromMoves;
     for(let i=found.length;i--;)if(found[i].kind==="sound"&&byMoves||found[i].kind==="crawl"&&stage.driven)found.splice(i,1);
@@ -332,8 +348,11 @@ async function watch(video,proj,opts,dir,tag=""){
       if(!cue?.events?.length)notes.push("画面里的动作都没有声音。用 F 写的动作自己带声音，自己写的动画在落地、按下、亮起那一刻补 F.sound(秒, \"wood-set\")。")}
     if(way?.problems.length&&!way.old)notes.push("导演那一页还差："+way.problems.join("；")+"。");
     // The shape of the whole: does it build, does it stop, does the music know.
-    const m=paceOf(s),beats=proj?beatsOf(proj,opts.entry):null,arc=[...findShape(m,info.duration,{talk,beats}),...findSlides(scene,m,{talk})];
-    if(proj&&cues?.music&&!talk)try{const q=audio.fitMusic(proj,cues.music,info.duration),l=audio.loudness(audio.musicFile(proj,q)),off=(q.inSec??0)-(q.at??0),part=t=>q.sections?.find(x=>t>=x.from&&t<x.to)?.db??0;arc.push(...findClimax(m,info.duration,(a,b)=>l.level(a+off,b+off)+part((a+b)/2),{beats,music:cues.music}))}catch{/* the mixer already reports music it cannot read */}
+    const m=paceOf(s),arc=[...findShape(m,info.duration,{talk,beats}),...findSlides(scene,m,{talk})];
+    if(proj&&cues?.music&&!talk&&info.duration>=6)try{
+      const level=audio.musicLevel(proj,cues.music,info.duration);
+      arc.push(...findClimax(m,info.duration,level,{beats,music:cues.music}));
+    }catch(e){notes.push("配乐高潮没有查成。"+reason(e).slice(0,160))}
     found.push(...arc);
   }
   // How the film is staged is one kind of advice, a broken moment another. Neither may push the other off the list.

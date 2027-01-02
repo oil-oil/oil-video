@@ -1,6 +1,7 @@
 // 导演那一页：这是哪一种事、三个方向、选了哪个、节奏表。new 照它起步，look 照它核对。写法见 references/direct.md
 import {existsSync,readFileSync} from "node:fs";
 import {join} from "node:path";
+import {musicLibrary,resolveMusic} from "./audio-sources.cjs";
 export const PAGES=["导演.md","direction.md"],MARKS=["开头","最快","停住","高潮","收尾"];
 // 默认是平面的无边画布。整条做立体，只在“演法”那一行写了、说了是谁要的时候
 const FLAT=/平面|画布|白板|插画|二维|2D/i,WHY=/用户|指定|点名|他要|她要|客户/,BOARD=/画布|白板/,OTHER=/用户|指定|点名|风格|插画|界面|截图|录屏/;
@@ -16,6 +17,20 @@ const FORMS=[["角色",/角色|人物|主人公|小动物|小猫|小狗|会演/]
 const REAL=/实景|立体|纸偶|3D/i,PLACE=[["desk",/桌/],["dark",/展台|深色|黑场|舞台|空地|地上|地面|街|路/],["wall",/墙|搁板|窗台|架子/]];
 const num=s=>"一二三".indexOf(s)+1||Number(s);
 const form=s=>({real:REAL.test(s),place:PLACE.map(([k,q])=>[s.search(q),k]).filter(x=>x[0]>=0).sort((a,b)=>a[0]-b[0])[0]?.[1]??null,form:FORMS.find(([,q])=>q.test(s))?.[0]??null});
+
+// Only the installed edition knows its tracks. A word in the description
+// (or the tail of a capitalised word) is never a provisional track ID.
+function musicChoice(line,problems){
+  if(!line||/^(自动|默认|自动选择|auto)$/i.test(line))return null;
+  if(/^(无|不要|不配乐|none)$/i.test(line))return false;
+  const norm=s=>s.normalize("NFKC").trim().toLowerCase(),text=norm(line);
+  const ids=new Set((text.match(/[a-z0-9_-]+/g)??[]).map(track=>resolveMusic({track}).track));
+  const titles=new Set([text,...[...text.matchAll(/[《「『“‘"']([^》」』”’"']+)[》」』”’"']/gu)].map(m=>m[1].trim())]);
+  const matches=musicLibrary().filter(t=>ids.has(t.id)||titles.has(norm(t.title)));
+  if(matches.length===1)return matches[0].id;
+  problems.push("配乐没有匹配到唯一曲目，暂不配乐。用 node kit/oil.mjs audio music-search 查到曲目后，写一个完整 ID 或用书名号标出曲名。");
+  return false;
+}
 
 // 页面里改过的时刻比表格新，以页面为准
 export function beatsOf(root,entry="index.html"){
@@ -43,7 +58,7 @@ export function readDirection(root){
   if(!rows.length)problems.push("没读到节奏表，一行一段：| 0-1.2 | 发生什么 | 开头 |");
   else if(miss.length)problems.push(`节奏表没标 ${miss.join("、")}`);
   else if(!(beats.开头<beats.最快&&beats.最快<beats.停住&&beats.停住<beats.高潮&&beats.高潮<beats.收尾&&beats.收尾<duration))problems.push("节奏表的先后是 开头、最快、停住、高潮、收尾");
-  const track=field("配乐"),music=/^(无|不要|不配乐|none)$/i.test(track)?false:track.match(/[a-z][a-z0-9-]{3,}/)?.[0]??null;
+  const music=musicChoice(field("配乐"),problems);
   return {file,old:!usualPart&&!!field("划掉"),kind,talk,ways,solid,board:!solid&&!talk&&(BOARD.test(how)||!OTHER.test(how)),pick:pick&&{...pick,...(how?Object.fromEntries(Object.entries(form(how)).filter(([,v])=>v)):{}),place:form(how).place??pick.place??form(text).place},colors:[...field("颜色","配色").matchAll(/#[0-9a-f]{6}\b/gi)].map(m=>m[0]),music,rows,beats,duration,whole:!miss.length&&!problems.some(p=>p.includes("先后")),problems};
 }
 // 做出来的页面和说好的是不是一回事。平面页面里有几秒立体不算，整页只有一个立体场景才问

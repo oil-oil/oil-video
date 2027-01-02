@@ -26,7 +26,8 @@
 
 ## 像素合成与遮罩
 
-- `craft.createAdaptiveShutter(w,h,scale)(ctx,t,{project,cuts,fps,shutter,maxSamples},paintFn)`、`craft.meshwarp(ctx, tex, warpFn, opts)`、`craft.risoOffset(t, hits, opts)`、`craft.renderSoftPulseWave(ctx, samples, { x, y, width, height, baseline, lineWidth: 1.5, color, gain: 1, fade: 0.14 })`（单条无填充 `1.5px` 精细声波，`tanh` 软限幅防削顶 + 两端余弦渐隐回水平基线）
+- `const sweep = OilKit.craft.createAdaptiveShutter(w,h,1)` 只建一次。每帧用 `sweep(ctx,t,{project:path.sample,cuts:[2],spacing:2,maxSamples:5},paintFn)` 画高速层。轨迹用屏幕像素，`paintFn(ctx,秒)` 必须能乱序重画。曝光期位移不足两像素只画一次，静止可直接传 `{speed:0}`。切点不混两幕。
+- `craft.meshwarp(ctx, tex, warpFn, opts)`、`craft.risoOffset(t, hits, opts)`、`craft.renderSoftPulseWave(ctx, samples, { x, y, width, height, baseline, lineWidth: 1.5, color, gain: 1, fade: 0.14 })`（单条无填充 `1.5px` 精细声波，`tanh` 软限幅防削顶 + 两端余弦渐隐回水平基线）
 - `craft` 像素/掩码级物理合成（100% 按需调用，零外部依赖，首尾 `u<=0`/`u>=1` 精确原样透传）：`coarseCut(ctx, srcA, srcB, u, { origin, maxCell=48, peak=0.42 })`、`advancingMatte(ctx, srcA, srcB, u, { orderField, cell=12, jitter=0.08, softness=0.04, edgeWidth=0.05, accentColor=null, seed=7 })`、`seamSplit(ctx, srcA, srcB, u, { pivot=0.5, axis="x", bend=0.25, gapPx=0 })`、`movingBands(ctx, srcA, srcB, u, { cuts, order, lag=0.4, blurPx=18, direction=-1, axis="x" })`、`contactSpill(ctx, baseSrc, maskSrc, { color=[255,255,255], radius=36, gain=0.75 })`
 
 ## 切点与投影

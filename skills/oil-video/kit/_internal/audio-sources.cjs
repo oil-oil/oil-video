@@ -252,7 +252,82 @@ function sources(root,n){
  }
  return {mix,clips};
 }
-module.exports={samples,voices,resolveMusic,fitMusic,loudness,musicFile,decode,musicProfile,musicLibrary,musicSearch,dropEnvelope,sources,search,analyse,duck};
+// Smooth a section as the difference of two raised-cosine steps. Adjacent
+// sections share one ramp, even when shorter than the 180 ms transition.
+function applyMusicSections(sections,l,r,coverage){
+  if(!Array.isArray(sections))throw Error("Invalid music.sections");
+  if(!sections.length)return 0;
+  const {coveredFromSec,coveredToSec}=coverage;
+  const end=Math.round(coveredToSec*SR),level=new Float32Array(end),pole=new Float32Array(end);
+  const step=t=>t<=-.09?0:t>=.09?1:.5+.5*Math.sin(Math.PI*t/.18);
+  let last=0,count=0;
+  for(const section of sections){
+    const {from,to,db=0,lpfHz}=section??{};
+    if(![from,to,db].every(Number.isFinite)||from<last||to<=from||
+        !Number.isFinite(10**(db/20))||
+        (lpfHz!==undefined&&(!Number.isFinite(lpfHz)||lpfHz<=0||lpfHz>=SR/2)))
+      throw Error("Invalid or overlapping music.sections");
+    last=to;
+    if(to<=coveredFromSec||from>=coveredToSec)continue;
+    count++;
+    const feedback=lpfHz===undefined?0:Math.exp(-2*Math.PI*lpfHz/SR);
+    for(let i=Math.max(0,Math.floor((from-.09)*SR));i<Math.min(end,(to+.09)*SR);i++){
+      const t=i/SR;
+      const weight=(from===0?1:step(t-from))-(to>=coveredToSec?0:step(t-to));
+      level[i]+=weight*db;
+      pole[i]+=weight*feedback;
+    }
+  }
+  // A zero pole is exact bypass. Keep both channels' states warm between filters.
+  let left=0,right=0;
+  for(let i=0;i<end;i++){
+    left=l[i]+pole[i]*(left-l[i]);
+    right=r[i]+pole[i]*(right-r[i]);
+    const gain=10**(level[i]/20);
+    l[i]=left*gain;r[i]=right*gain;
+  }
+  return count;
+}
+// The mix and the review use the same sample clock, loop overlap, trims,
+// section ramps and final fade. Voice and impact ducking are separate buses.
+function musicBed(src,music,duration){
+  const n=Math.ceil(duration*SR);
+  const fade=music.fadeOut===undefined?Math.min(1.2,Math.max(.6,duration*.065)):music.fadeOut;
+  if(!Number.isFinite(fade)||fade<0)throw Error("Invalid music.fadeOut");
+  const l=new Float32Array(n),r=new Float32Array(n);
+  const coverage=src.mix({...music,fadeOut:0},l,r,true);
+  const sectionsApplied=music.sections===undefined?undefined:applyMusicSections(music.sections,l,r,coverage);
+  const clip=src.clips.at(-1);
+  clip.fadeOut=fade;
+  clip.edits=clip.edits.replace(/ +0 s$/, " "+fade+" s (cosine)");
+  const end=Math.round(coverage.coveredToSec*SR);
+  const fadeAt=i=>{
+    const left=end-1-i;
+    if(!fade||left>=fade*SR)return 1;
+    return left<=0?0:.5-.5*Math.cos(Math.PI*left/(fade*SR));
+  };
+  return {l,r,coverage,sectionsApplied,fadeAt};
+}
+
+// Measure stereo power in 10 ms bins. Only the prefix sums survive the scan.
+// A window may straddle a crossfade or contain several complete iterations.
+function musicLevel(root,music,duration){
+  const fitted=fitMusic(root,music,duration),src=sources(root,Math.ceil(duration*SR));
+  const {l,r,fadeAt}=musicBed(src,fitted,duration),step=SR/100;
+  const sum=new Float64Array(Math.ceil(l.length/step)+1);
+  for(let i=0,k=0;i<l.length;i+=step,k++){
+    let power=0;
+    for(let j=i;j<Math.min(l.length,i+step);j++)power+=(l[j]**2+r[j]**2)*.5*fadeAt(j)**2;
+    sum[k+1]=sum[k]+power;
+  }
+  const n=l.length;
+  return (a,b)=>{
+    const start=Math.max(0,Math.round(a*100)),end=Math.min(sum.length-1,Math.round(b*100));
+    if(end<=start)return -90;
+    return 10*Math.log10((sum[end]-sum[start])/(Math.min(n,end*step)-start*step)+1e-9);
+  };
+}
+module.exports={samples,voices,resolveMusic,fitMusic,musicBed,musicLevel,loudness,musicFile,decode,musicProfile,musicLibrary,musicSearch,dropEnvelope,sources,search,analyse,duck};
 
 // Both beds use project sample indices. Take the minimum even during overlapping ramps.
 function dropEnvelope(drops,name,duration){

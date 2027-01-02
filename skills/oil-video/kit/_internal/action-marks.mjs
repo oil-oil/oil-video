@@ -1,3 +1,5 @@
+import {checkCursorEdges} from "./motion-review.mjs";
+
 // Only the sound-sheet inspector installs this listener. Observe public
 // action calls (including older local style copies), never rewrite a project.
 export function listenActions(){
@@ -16,15 +18,17 @@ export function listenActions(){
           mark(args[1]?.how==="draw"?"pen":"drop",out?.land??out?.clock?.settle);
         if(name==="poke")mark("click",args[1]?.t);
         if(Array.isArray(args[0]))for(const s of args[0]){
-          if(name==="go")mark(s?.by?"drag":"glide",s?.t);
+          if(name==="go"){if(typeof api.motionMarks==="function")sheets.add(api);else mark(s?.by?"drag":"glide",s?.t)}
           else if(s?.press||s?.click||s?.do==="click")mark(s.who?"drop":"click",s.t);
-          else if(s?.grab||s?.do==="grab"){mark("drag",s.t);mark("drop",s.until)}
+          else if(!s?.paperDrag&&(s?.grab||s?.do==="grab")){mark("drag",s.t);mark("drop",s.until)}
         }
         return out;
       };
     }
     return api;
   }
+  const sheets=new Set();
+  window.__oilSheetMarks=()=>[...sheets].flatMap(s=>s.motionMarks());
   let current;
   Object.defineProperty(window,"OilStyle",{configurable:true,get:()=>current,set(value){
     current=value;
@@ -47,6 +51,7 @@ export const captionSelector='[data-subtitle],[data-oil-subtitle],[data-layer="s
 // SVG paths or images are more precise than the zero-size OilKit tip anchor.
 export function installContacts(captions){
   const cursors='[data-oil-cursor],[data-cursor-mode],[data-role="cursor"],#cursor,.cursor,.mouse-pointer,.cursor-sprite';
+  const ids=new WeakMap();let next=0;
   const visible=el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true});
   const inside=r=>r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth;
   const textRuns=el=>{
@@ -62,15 +67,35 @@ export function installContacts(captions){
   window.__oilContacts=()=>{
     const labels=[...document.querySelectorAll(captions)].filter(el=>visible(el)&&el.textContent.trim());
     const pointers=[...document.querySelectorAll(cursors)].filter(visible);
-    const result={labels:labels.length,pointers:pointers.length,hits:[]};
-    if(!labels.length||!pointers.length)return result;
+    const result={labels:labels.length,pointers:pointers.length,hits:[],edges:[]};
+    if(!pointers.length)return result;
     const boxes=[];
     for(const p of pointers){
-      const art=[...p.querySelectorAll("svg path,svg polygon,svg circle,svg rect,img,canvas")].filter(visible)
-        .map(x=>x.getBoundingClientRect()).filter(inside);
-      if(!art.length)art.push(p.getBoundingClientRect());
-      boxes.push(...art.filter(inside));
+      // The hotspot is usually a zero-size div. Measure the actual sprite,
+      // including the part outside the viewport, without badges or tap rings.
+      const shapes=[...p.querySelectorAll("svg path,svg polygon,svg circle,svg rect,svg ellipse,svg use,img,canvas")]
+        .filter(x=>!x.closest("defs,clipPath,mask,[data-oil-soft]"));
+      const art=shapes.filter(visible).map(x=>x.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);
+      const shown=art.filter(inside);
+      boxes.push(...(shown.length?shown:[p.getBoundingClientRect()].filter(inside)));
+      if(p.parentElement?.closest(cursors)||p.closest('[data-crop-ok],[data-check~="crop-ok"]'))continue;
+      if(!shapes.length){
+        const css=getComputedStyle(p);
+        if(!p.matches("img,canvas")&&css.backgroundImage==="none"&&/transparent|, 0\)$/.test(css.backgroundColor)&&!parseFloat(css.borderWidth))continue;
+        art.push(p.getBoundingClientRect());
+      }
+      if(!art.length)continue;
+      const x=Math.min(...art.map(r=>r.left)),y=Math.min(...art.map(r=>r.top));
+      const w=Math.max(...art.map(r=>r.right))-x,h=Math.max(...art.map(r=>r.bottom))-y;
+      if(x>=0&&y>=0&&x+w<=innerWidth&&y+h<=innerHeight)continue;
+      if(x>=innerWidth||y>=innerHeight||x+w<=0||y+h<=0)continue;
+      let opacity=1;
+      for(let e=p;e;e=e.parentElement)opacity*=+getComputedStyle(e).opacity;
+      if(opacity<.75)continue;
+      if(!ids.has(p))ids.set(p,next++);
+      result.edges.push({id:ids.get(p),x,y,w,h});
     }
+    if(!labels.length)return result;
     for(const el of labels)for(const r of textRuns(el)){
       const hit=boxes.find(q=>Math.min(q.right,r.right,innerWidth)>Math.max(0,q.left,r.left)&&
         Math.min(q.bottom,r.bottom,innerHeight)>Math.max(0,q.top,r.top));
@@ -84,7 +109,7 @@ export function installContacts(captions){
 // waiting for video decode. It does not replace any delivered-film checks.
 export async function actionScan({browser,duration},request,info,W,H,fps){
   if(request.mode==="actions"){
-    const marks=await browser.evaluate('window.__oilMarks.concat([...document.querySelectorAll("[data-oil-action][data-start]")].map(el=>({kind:el.dataset.oilAction,at:Number(el.dataset.start)})))');
+    const marks=await browser.evaluate('window.__oilMarks.concat(window.__oilSheetMarks(),[...document.querySelectorAll("[data-oil-action][data-start]")].map(el=>({kind:el.dataset.oilAction,at:Number(el.dataset.start)})))');
     // Read the defaults embedded in this project's copy, never a newer installed style.
     const audio=await browser.evaluate('window.OilKit?.styled?.tokens?.audio');
     return {duration,events:info?.events??[],marks,...(audio?.shotSounds?{audio}:{})};
@@ -92,7 +117,7 @@ export async function actionScan({browser,duration},request,info,W,H,fps){
   await browser.evaluate("("+installContacts.toString()+")("+JSON.stringify(captionSelector)+")");
   const first=Math.max(0,Math.round((request.start??0)*fps)),last=Math.min(Math.round(duration*fps),Math.round((request.end??duration)*fps));
   if(last<=first)throw Error("所选区间没有画面");
-  const contacts=[];let labels=0,pointers=0,both=0;
+  const contacts=[],edges=[];let labels=0,pointers=0,both=0;
   for(let i=first;i<last;i+=60){
     const input={i,end:Math.min(i+60,last),fps,W,H,duration};
     const rows=await browser.evaluate("("+measure.toString()+")("+JSON.stringify(input)+")");
@@ -100,6 +125,7 @@ export async function actionScan({browser,duration},request,info,W,H,fps){
       if(row.labels)labels++;
       if(row.pointers)pointers++;
       if(row.labels&&row.pointers)both++;
+      for(const box of row.edges)edges.push({f,...box});
       for(const hit of row.hits){
         const prior=contacts.findLast(c=>c.text===hit.text&&c.last>=f-1);
         if(prior)prior.last=f;
@@ -107,7 +133,8 @@ export async function actionScan({browser,duration},request,info,W,H,fps){
       }
     }
   }
-  return {duration,fps,checked:last-first,labels,pointers,both,contacts};
+  return {duration,fps,checked:last-first,labels,pointers,both,contacts,
+    cursorEdges:checkCursorEdges(edges,fps,W,H)};
 }
 async function measure({i,end,fps,W,H,duration}){
   const rows=[];

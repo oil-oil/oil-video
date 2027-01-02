@@ -5,7 +5,7 @@
 ```bash
 node kit/oil.mjs look "$PROJ"                  # 渲出粗片，列出可疑时刻和连续原帧
 node kit/oil.mjs look "$PROJ" --range 2..4     # 只看最难的几秒，改的时候用
-node kit/oil.mjs look "$PROJ" --contacts       # 单查光标压字，认 data-oil-cursor 与 data-oil-subtitle 等标记
+node kit/oil.mjs look "$PROJ" --contacts       # 查光标压字幕和停在边缘露出一截，认 data-oil-cursor 与 data-oil-subtitle 等标记
 node kit/oil.mjs look 成片.mp4 "$PROJ"          # 看现成的片子，每条都跑，好坏由图说了算
 node kit/oil.mjs look 改前.mp4 改后.mp4         # 两条现成片子对比
 ```

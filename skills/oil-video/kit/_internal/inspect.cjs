@@ -70,7 +70,14 @@ async function inspect({request:r,primary,info,W,H,FPS,root}){
   if(!(Number.isFinite(FPS)&&FPS>0)) throw Error("Invalid fps");
   if(r.mode==="actions"||r.mode==="contacts")return (await import("./action-marks.mjs")).actionScan(primary,r,info,W,H,FPS);
   if(r.mode==="evidence") return evidence(primary,r.times);
-  if(r.mode==="track") return track(primary,r.frames,FPS,W,H);
+  if(r.mode==="track"){
+    const data=await track(primary,r.frames,FPS,W,H);
+    data.frames=r.frames.filter(f=>f>=0&&f<Math.round(duration*FPS));
+    data.sounds=(info?.events??[]).filter(e=>e.subject==="shots").flatMap(e=>e.attributes?.sounds??[]);
+    data.cuts=(info?.events??[]).filter(e=>/^(cut|hardCut|hard-cut)$/i.test(e.kind)).map(e=>e.tStart);
+    data.cuts.push(...await browser.evaluate("(window.__oilFilm??[]).flatMap(f=>f.cuts?.()??[])"));
+    return data;
+  }
   if(r.mode==="ground") return ground(primary,FPS,W,H);
   if(r.mode==="scene") return scene(primary,FPS,W,H);
   if(r.mode==="handoff"){
@@ -229,7 +236,7 @@ function installScene(){
         const cs=getComputedStyle(el);if(cs.display==="none")return;op*=+cs.opacity;
         let me=parent;const r=el.getBoundingClientRect();
         if(el!==document.body&&r.width>=8&&r.height>=8&&(ids.has(el)||ids.size<400)){
-          if(!ids.has(el)){ids.set(el,ids.size);const sel=name(el);items.push({sel,only:!!sel&&count(sel)===1,text:own(el),leaf:!el.children.length||own(el)||/^(svg|img|video|canvas)$/.test(el.localName),art:/^(img|video|canvas|image)$/.test(el.localName)||el.localName==="svg"&&!!el.querySelector("path,circle,ellipse,polygon,image,rect")||/^(path|rect|circle|ellipse|polygon)$/.test(el.localName)&&cs.fill!=="none",fill:cs.backgroundImage!=="none"||!/transparent|, 0\)$/.test(cs.backgroundColor)||parseFloat(cs.borderTopWidth)>0,parent,tag:el.localName})}
+          if(!ids.has(el)){ids.set(el,ids.size);const sel=name(el);items.push({sel,cropped:!!el.closest('[data-scroll-viewport],[data-crop-ok],[data-check~="crop-ok"]'),only:!!sel&&count(sel)===1,text:own(el),leaf:!el.children.length||own(el)||/^(svg|img|video|canvas)$/.test(el.localName),art:/^(img|video|canvas|image)$/.test(el.localName)||el.localName==="svg"&&!!el.querySelector("path,circle,ellipse,polygon,image,rect")||/^(path|rect|circle|ellipse|polygon)$/.test(el.localName)&&cs.fill!=="none",fill:cs.backgroundImage!=="none"||!/transparent|, 0\)$/.test(cs.backgroundColor)||parseFloat(cs.borderTopWidth)>0,parent,tag:el.localName})}
           me=ids.get(el);const it=items[me];let px=0;
           // How tall the letters stand on a 1080 screen, whatever the camera does to them.
           if(it.text){it.words=el.textContent.replace(/\s+/g," ").trim().slice(0,40);const m=el.getScreenCTM?.(),z=m?Math.hypot(m.a,m.b):r.width/(el.offsetWidth||r.width);px=Math.round(parseFloat(cs.fontSize)*z*1080/Math.min(innerWidth,innerHeight))}
@@ -350,7 +357,10 @@ function installTracker(captions){
           if(!was||row.some((n,i)=>i&&n!==was[i])){rows.push(row);last.set(k,row);}
         }
         if(cursor||svg)return;
-        if(cs.overflowX!=="visible"||cs.overflowY!=="visible")clip=meet(clip,[r.x,r.y,r.width,r.height]);
+        // Body overflow propagates to the viewport when the root has no clip.
+        // Its auto height may be zero with only absolute-positioned children.
+        const viewport=el===document.body&&getComputedStyle(document.documentElement).overflow==="visible";
+        if(!viewport&&(cs.overflowX!=="visible"||cs.overflowY!=="visible"))clip=meet(clip,[r.x,r.y,r.width,r.height]);
         for(const c of el.children)walk(c,op,clip,me);
       })(document.body,1,[0,0,innerWidth,innerHeight],-1);
       for(const [id,row] of last)if(!seen.has(id)&&row[6]){const gone=[f,id,...row.slice(2,6),0,0,0,0,0,0];rows.push(gone);last.set(id,gone);}
